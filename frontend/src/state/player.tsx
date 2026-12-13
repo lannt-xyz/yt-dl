@@ -15,7 +15,12 @@ interface PlayerApi {
   playing: boolean;
   time: number;
   duration: number;
-  toggle: (job: Job) => void;
+  /** `playlist`: danh sách đang hiển thị; hết bài thì tự phát bài kế tiếp trong danh sách này. */
+  toggle: (job: Job, playlist?: Job[]) => void;
+  next: () => void;
+  prev: () => void;
+  hasNext: boolean;
+  hasPrev: boolean;
   pause: () => void;
   seek: (seconds: number) => void;
   close: () => void;
@@ -30,6 +35,40 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(0);
+  const [playlist, setPlaylist] = useState<Job[]>([]);
+  const playlistRef = useRef<Job[]>([]);
+  const currentRef = useRef<Job | null>(null);
+
+  const index = current ? playlist.findIndex((j) => j.id === current.id) : -1;
+  const hasNext = index >= 0 && index < playlist.length - 1;
+  const hasPrev = index > 0;
+
+  /** Phát một bài (luôn gọi từ thao tác chạm hoặc từ sự kiện `ended` của chính thẻ audio đang phát). */
+  const load = useCallback((job: Job) => {
+    const audio = audioRef.current;
+    if (!audio || !job.audio_url) return;
+    audio.dataset.jobId = job.id;
+    audio.src = job.audio_url;
+    currentRef.current = job;
+    setCurrent(job);
+    setTime(0);
+    setDuration(job.duration ?? 0);
+    void audio.play();
+  }, []);
+
+  const step = useCallback(
+    (delta: 1 | -1) => {
+      const list = playlistRef.current;
+      const cur = currentRef.current;
+      if (!cur) return false;
+      const i = list.findIndex((j) => j.id === cur.id);
+      const target = i >= 0 ? list[i + delta] : undefined;
+      if (!target) return false;
+      load(target);
+      return true;
+    },
+    [load],
+  );
 
   useEffect(() => {
     const audio = new Audio();
@@ -43,28 +82,92 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     audio.addEventListener("loadedmetadata", sync);
     audio.addEventListener("play", () => setPlaying(true));
     audio.addEventListener("pause", () => setPlaying(false));
-    audio.addEventListener("ended", () => setPlaying(false));
+    audio.addEventListener("ended", () => {
+      // tự chuyển bài như một trình nghe nhạc; hết danh sách thì dừng
+      if (!step(1)) setPlaying(false);
+    });
     return () => {
       audio.pause();
       audio.src = "";
     };
   }, []);
 
-  const toggle = useCallback((job: Job) => {
+  const toggle = useCallback(
+    (job: Job, list?: Job[]) => {
+      const audio = audioRef.current;
+      if (!audio || !job.audio_url) return;
+      if (list) {
+        const playable = list.filter((j) => j.audio_url);
+        playlistRef.current = playable;
+        setPlaylist(playable);
+      } else if (!playlistRef.current.some((j) => j.id === job.id)) {
+        playlistRef.current = [job];
+        setPlaylist([job]);
+      }
+      if (audio.dataset.jobId === job.id) {
+        if (audio.paused) void audio.play();
+        else audio.pause();
+        return;
+      }
+      load(job);
+    },
+    [load],
+  );
+
+  const prev = useCallback(() => {
     const audio = audioRef.current;
-    if (!audio || !job.audio_url) return;
-    if (audio.dataset.jobId === job.id) {
-      if (audio.paused) void audio.play();
-      else audio.pause();
+    // như các app nghe nhạc: đã nghe quá 3 giây thì về đầu bài trước, chưa thì lùi bài
+    if (audio && audio.currentTime > 3) audio.currentTime = 0;
+    else if (!step(-1) && audio) audio.currentTime = 0;
+  }, [step]);
+
+  const next = useCallback(() => {
+    step(1);
+  }, [step]);
+
+  // Tên bài, kênh, ảnh bìa và nút điều khiển trên màn hình khóa / tai nghe
+  useEffect(() => {
+    if (!("mediaSession" in navigator)) return;
+    const ms = navigator.mediaSession;
+    if (!current) {
+      ms.metadata = null;
       return;
     }
-    audio.dataset.jobId = job.id;
-    audio.src = job.audio_url;
-    setCurrent(job);
-    setTime(0);
-    setDuration(job.duration ?? 0);
-    void audio.play();
-  }, []);
+    ms.metadata = new MediaMetadata({
+      title: current.title ?? "Không có tiêu đề",
+      artist: current.channel ?? "",
+      artwork: current.thumbnail ? [{ src: current.thumbnail }] : [],
+    });
+  }, [current]);
+
+  useEffect(() => {
+    if (!("mediaSession" in navigator)) return;
+    const ms = navigator.mediaSession;
+    const set = (action: MediaSessionAction, handler: MediaSessionActionHandler | null) => {
+      try {
+        ms.setActionHandler(action, handler);
+      } catch {
+        /* trình duyệt không hỗ trợ action này */
+      }
+    };
+    set("play", () => void audioRef.current?.play());
+    set("pause", () => audioRef.current?.pause());
+    set("nexttrack", hasNext ? next : null);
+    set("previoustrack", prev);
+    set("seekto", (d) => {
+      if (audioRef.current && d.seekTime != null) audioRef.current.currentTime = d.seekTime;
+    });
+    return () => {
+      (["play", "pause", "nexttrack", "previoustrack", "seekto"] as MediaSessionAction[]).forEach((a) =>
+        set(a, null),
+      );
+    };
+  }, [hasNext, next, prev]);
+
+  useEffect(() => {
+    if (!("mediaSession" in navigator)) return;
+    navigator.mediaSession.playbackState = current ? (playing ? "playing" : "paused") : "none";
+  }, [current, playing]);
 
   const value = useMemo<PlayerApi>(
     () => ({
@@ -73,6 +176,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       time,
       duration,
       toggle,
+      next,
+      prev,
+      hasNext,
+      hasPrev,
       pause: () => audioRef.current?.pause(),
       seek: (s) => {
         if (audioRef.current) audioRef.current.currentTime = s;
@@ -84,10 +191,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           audio.removeAttribute("src");
           delete audio.dataset.jobId;
         }
+        currentRef.current = null;
         setCurrent(null);
       },
     }),
-    [current, playing, time, duration, toggle],
+    [current, playing, time, duration, toggle, next, prev, hasNext, hasPrev],
   );
 
   return <PlayerContext.Provider value={value}>{children}</PlayerContext.Provider>;

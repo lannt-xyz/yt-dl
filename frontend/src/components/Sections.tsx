@@ -141,7 +141,7 @@ export function HistorySection({ visible = true }: { visible?: boolean }) {
         <ul className="flex flex-col gap-3">
           {items.map((job) => (
             <li key={job.id}>
-              <JobCard job={job} />
+              <JobCard job={job} playlist={items} />
             </li>
           ))}
         </ul>
@@ -174,7 +174,7 @@ export function RecentSection({ onSeeAll }: { onSeeAll: () => void }) {
       <ul className="flex flex-col gap-3">
         {recent.map((job) => (
           <li key={job.id}>
-            <JobCard job={job} />
+            <JobCard job={job} playlist={recent} />
           </li>
         ))}
       </ul>

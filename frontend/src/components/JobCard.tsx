@@ -80,7 +80,7 @@ function DeleteButton({ onConfirm }: { onConfirm: () => void }) {
   );
 }
 
-export const JobCard = memo(function JobCard({ job }: { job: Job }) {
+export const JobCard = memo(function JobCard({ job, playlist }: { job: Job; playlist?: Job[] }) {
   const { cancel, retry, remove } = useJobs();
   const player = usePlayer();
   const trim = useTrim();
@@ -146,7 +146,7 @@ export const JobCard = memo(function JobCard({ job }: { job: Job }) {
             <IconButton
               label={playingThis ? "Tạm dừng" : "Phát"}
               tone="accent"
-              onClick={() => player.toggle(job)}
+              onClick={() => player.toggle(job, playlist)}
             >
               {playingThis ? <Pause className="size-5" /> : <Play className="size-5" />}
             </IconButton>

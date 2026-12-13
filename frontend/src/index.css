@@ -83,6 +83,13 @@ input {
   outline-offset: 2px;
 }
 
+/* Ô nhập văn bản đã có viền accent ở khung bao (focus-within / focus:border),
+   nên bỏ outline riêng để không bị khung vuông lồng trong khung bo tròn. */
+input:not([type="checkbox"], [type="radio"], [type="range"]):focus-visible,
+textarea:focus-visible {
+  outline: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

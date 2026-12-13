@@ -37,7 +37,7 @@ test("service worker kích hoạt và kiểm soát trang", async ({ page }) => {
 });
 
 test("mất mạng: mở lại vẫn ra app, báo offline, khóa nút thêm link", async ({ page, context }) => {
-  await page.goto("/");
+  await page.goto("/?tab=download");
   await page.evaluate(async () => navigator.serviceWorker.ready);
   await page.reload(); // để SW kiểm soát trang
   await context.setOffline(true);
@@ -71,7 +71,7 @@ test("deep link ?url= (Shortcut/bookmarklet) và ?tab=history (shortcut của PW
   await page.goto(`/?url=${encodeURIComponent(ytUrl("dQw4w9WgXcQ"))}`);
   await expect(toast(page, "Tải xong")).toBeVisible();
   await page.goto("/?tab=history");
-  await expect(page.getByRole("region", { name: "Lịch sử" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Thư viện" })).toBeVisible();
 });
 
 test("cài đặt → thông báo: có công tắc (chưa bật) trên trình duyệt hỗ trợ push", async ({ page }) => {

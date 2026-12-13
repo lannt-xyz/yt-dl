@@ -79,7 +79,13 @@ export default function App() {
           </div>
         </div>
         <div className={clsx(tab !== "history" && "hidden lg:block")}>
-          <HistorySection visible={tab === "history" || desktop} />
+          <HistorySection
+            visible={tab === "history" || desktop}
+            onGoDownload={() => {
+              setTab("download");
+              window.scrollTo({ top: 0 });
+            }}
+          />
         </div>
       </main>
 

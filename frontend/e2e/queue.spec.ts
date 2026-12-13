@@ -5,7 +5,7 @@ const IDS = ["slowAAAAAAA", "slowBBBBBBB", "slowCCCCCCC"];
 
 test.beforeEach(async ({ request, page }) => {
   await reset(request);
-  await page.goto("/");
+  await page.goto("/?tab=download");
 });
 
 test("dán 3 link liên tiếp: chạy tuần tự, báo từng cái, đủ trong lịch sử", async ({ page }) => {
@@ -64,7 +64,7 @@ test("badge đếm số mục chưa xem trên điều hướng, hết khi mở l
   test.skip(!(await nav.isVisible()), "chỉ có thanh điều hướng dưới trên màn hình hẹp");
   await addUrl(page, "dQw4w9WgXcQ");
   await expect(toast(page, "Tải xong")).toBeVisible();
-  const historyBtn = nav.getByRole("button", { name: /Lịch sử/ });
+  const historyBtn = nav.getByRole("button", { name: /Thư viện/ });
   await expect(historyBtn).toContainText("1");
   await historyBtn.click();
   await expect(historyBtn).not.toContainText("1", { timeout: 8000 });

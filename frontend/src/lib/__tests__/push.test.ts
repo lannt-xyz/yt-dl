@@ -69,8 +69,10 @@ describe("route", () => {
     expect(tabFromSearch("?tab=history")).toBe("history");
     expect(tabFromSearch("?tab=history&job=x")).toBe("history");
     expect(tabFromSearch("?tab=download")).toBe("download");
-    expect(tabFromSearch("?tab=bậy")).toBe("download");
-    expect(tabFromSearch("")).toBe("download");
+    expect(tabFromSearch("?tab=bậy")).toBe("history");
+    expect(tabFromSearch("")).toBe("history");
+    expect(tabFromSearch("?url=https%3A%2F%2Fyoutu.be%2Fx")).toBe("download");
+    expect(tabFromSearch("?text=Nghe%20nay")).toBe("download");
   });
   it("searchOf", () => {
     expect(searchOf("/?tab=history&job=1")).toBe("?tab=history&job=1");

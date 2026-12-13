@@ -10,7 +10,7 @@ async function login(page: import("@playwright/test").Page, password = PASSWORD)
 }
 
 test("chưa đăng nhập: chỉ thấy form, API bị chặn", async ({ page, request }) => {
-  await page.goto("/");
+  await page.goto("/?tab=download");
   await expect(page.getByLabel("Mật khẩu")).toBeVisible();
   await expect(page.getByLabel("Link YouTube")).toHaveCount(0);
   expect((await request.get("/api/jobs")).status()).toBe(401);
@@ -18,7 +18,7 @@ test("chưa đăng nhập: chỉ thấy form, API bị chặn", async ({ page, r
 });
 
 test("sai mật khẩu báo lỗi; đúng thì vào app và giữ phiên sau khi tải lại; đăng xuất", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?tab=download");
   await login(page, "sai-mat-khau");
   await expect(page.getByRole("alert")).toContainText("Sai mật khẩu");
   await login(page);
@@ -35,7 +35,7 @@ test("sai mật khẩu báo lỗi; đúng thì vào app và giữ phiên sau khi
 });
 
 test("cookie phiên: HttpOnly + SameSite=Lax", async ({ page, context }) => {
-  await page.goto("/");
+  await page.goto("/?tab=download");
   await login(page);
   await expect(page.getByLabel("Link YouTube")).toBeVisible();
   const cookie = (await context.cookies()).find((c) => c.name === "ytmp3_session");
@@ -46,7 +46,7 @@ test("cookie phiên: HttpOnly + SameSite=Lax", async ({ page, context }) => {
 });
 
 test("token API: tạo (hiện một lần) → dùng Bearer thêm job → thu hồi thì bị từ chối", async ({ page, request }) => {
-  await page.goto("/");
+  await page.goto("/?tab=download");
   await login(page);
   await page.getByRole("button", { name: "Cài đặt" }).click();
   await page.getByLabel("Tên token").fill("E2E shortcut");

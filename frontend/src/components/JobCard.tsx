@@ -22,7 +22,7 @@ import { useYtdlp } from "../state/ytdlp";
 import { StepProgress } from "./StepProgress";
 import { IconButton } from "./ui";
 
-function Thumb({ job }: { job: Job }) {
+export function Thumb({ job }: { job: Pick<Job, "thumbnail" | "duration"> }) {
   return (
     <div className="relative aspect-video w-24 shrink-0 overflow-hidden rounded-lg bg-surface-2 sm:w-32">
       {job.thumbnail && (

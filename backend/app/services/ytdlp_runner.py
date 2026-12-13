@@ -3,6 +3,8 @@
 Giao thức: ``python ytdlp_runner.py '<json yêu cầu>'`` → in mỗi sự kiện một dòng JSON ra stdout:
   {"type":"version","version":"..."}
   {"type":"info","video_id","title","channel","thumbnail","duration"}
+  {"type":"results","items":[{"video_id","title","channel","thumbnail","duration"}, ...]}
+  {"type":"stream","url","headers","ext","filesize"}
   {"type":"progress","stage":"downloading|converting","percent":0..100}
   {"type":"done","path":"..."}
   {"type":"error","message":"..."}        (kèm exit code 1)
@@ -12,6 +14,7 @@ Mọi thứ khác yt-dlp in ra đều bị chặn để stdout chỉ chứa các
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import sys
 from collections.abc import Callable
@@ -72,6 +75,76 @@ def run_info(req: dict[str, Any], emit: Emit) -> None:
     )
 
 
+_VIDEO_ID = re.compile(r"^[A-Za-z0-9_-]{11}$")
+
+
+def run_search(req: dict[str, Any], emit: Emit) -> None:
+    """Tìm video trên YouTube (``ytsearchN:``), chỉ lấy metadata nhanh của từng kết quả."""
+    import yt_dlp
+
+    limit = max(1, min(int(req.get("limit", 8)), 25))
+    opts = {
+        **_base_opts(req.get("ffmpeg")),
+        "noplaylist": False,
+        "skip_download": True,
+        "extract_flat": "in_playlist",
+    }
+    with yt_dlp.YoutubeDL(opts) as ydl:
+        info = ydl.extract_info(f"ytsearch{limit}:{req['query']}", download=False)
+    items: list[dict[str, Any]] = []
+    for entry in (info or {}).get("entries") or []:
+        vid = (entry or {}).get("id") or ""
+        if not _VIDEO_ID.match(vid):  # bỏ kênh / danh sách phát lẫn trong kết quả
+            continue
+        thumbs = [t.get("url") for t in entry.get("thumbnails") or [] if t.get("url")]
+        items.append(
+            {
+                "video_id": vid,
+                "title": entry.get("title") or "Không có tiêu đề",
+                "channel": entry.get("channel") or entry.get("uploader"),
+                "thumbnail": entry.get("thumbnail")
+                or (thumbs[-1] if thumbs else f"https://i.ytimg.com/vi/{vid}/mqdefault.jpg"),
+                "duration": float(entry["duration"]) if entry.get("duration") else None,
+            }
+        )
+    emit({"type": "results", "items": items})
+
+
+def run_stream(req: dict[str, Any], emit: Emit) -> None:
+    """Lấy địa chỉ audio trực tiếp (m4a nếu có, vì iOS/Safari phát được) để server chuyển tiếp."""
+    import yt_dlp
+
+    opts = {
+        **_base_opts(req.get("ffmpeg")),
+        "skip_download": True,
+        "format": "bestaudio[ext=m4a]/bestaudio/best",
+    }
+    with yt_dlp.YoutubeDL(opts) as ydl:
+        info = ydl.extract_info(req["url"], download=False)
+    if not info:
+        raise RuntimeError("Video unavailable: không lấy được thông tin")
+    fmt = info if info.get("url") else ((info.get("requested_formats") or [{}])[0])
+    if not fmt.get("url"):
+        raise RuntimeError("Requested format is not available")
+    if fmt.get("protocol") not in (
+        None,
+        "https",
+        "http",
+    ):  # m3u8/dash không chuyển tiếp theo Range được
+        raise RuntimeError(
+            f"Unsupported URL: định dạng {fmt.get('protocol')} không phát trực tiếp được"
+        )
+    emit(
+        {
+            "type": "stream",
+            "url": fmt["url"],
+            "headers": fmt.get("http_headers") or info.get("http_headers") or {},
+            "ext": fmt.get("ext") or "m4a",
+            "filesize": fmt.get("filesize") or fmt.get("filesize_approx"),
+        }
+    )
+
+
 def run_download(req: dict[str, Any], emit: Emit) -> None:
     import yt_dlp
 
@@ -124,6 +197,10 @@ def main(argv: list[str]) -> int:
             run_info(req, emit)
         elif cmd == "download":
             run_download(req, emit)
+        elif cmd == "search":
+            run_search(req, emit)
+        elif cmd == "stream":
+            run_stream(req, emit)
         else:
             raise ValueError(f"Lệnh không hợp lệ: {cmd}")
     except Exception as exc:  # báo lỗi gọn cho tiến trình cha, không in traceback ra stdout

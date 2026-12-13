@@ -1,4 +1,4 @@
-import type { Job, JobList } from "./types";
+import type { Job, JobList, SearchResult } from "./types";
 
 export class ApiError extends Error {
   status: number;
@@ -108,6 +108,10 @@ export interface SystemInfo {
 
 export const api = {
   listJobs: (limit = 200) => request<JobList>(`/api/jobs?limit=${limit}`),
+  searchYoutube: (q: string, signal?: AbortSignal, limit = 8) =>
+    request<{ items: SearchResult[] }>(`/api/search?q=${encodeURIComponent(q)}&limit=${limit}`, {
+      signal,
+    }),
   createJob: (url: string, opts: CreateJobOptions = {}) =>
     request<Job>("/api/jobs", { method: "POST", body: JSON.stringify({ url, ...opts }) }),
   cancel: (id: string) => request<Job>(`/api/jobs/${id}/cancel`, { method: "POST" }),

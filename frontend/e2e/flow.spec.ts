@@ -56,11 +56,12 @@ test("lịch sử: tìm kiếm, lọc, xóa (cần bấm hai lần)", async ({ p
   await openHistory(page);
   await expect(page.getByRole("article")).toHaveCount(2);
 
-  await page.getByLabel("Tìm trong lịch sử").fill(ID);
-  await expect(page.getByRole("article")).toHaveCount(1);
+  const library = page.getByRole("region", { name: "Trong thư viện" });
+  await page.getByLabel("Tìm kiếm").fill(ID);
+  await expect(library.getByRole("article")).toHaveCount(1);
   await expect(cardFor(page, ID)).toBeVisible();
-  await page.getByLabel("Tìm trong lịch sử").fill("không-có-gì-khớp");
-  await expect(page.getByText("Không có kết quả")).toBeVisible();
+  await page.getByLabel("Tìm kiếm").fill("không-có-gì-khớp");
+  await expect(page.getByText("Chưa có bài nào đã tải khớp từ khóa.")).toBeVisible();
   await page.getByRole("button", { name: "Xóa tìm kiếm" }).click();
 
   await page.getByRole("button", { name: "Lỗi", exact: true }).click();

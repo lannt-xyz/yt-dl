@@ -1,10 +1,13 @@
-import { Download, Inbox, ListMusic, Play, Search, X } from "lucide-react";
+import { Cloud, Download, Headphones, Inbox, ListMusic, Loader2, Play, RotateCcw, Search, X } from "lucide-react";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { type Job, isActive } from "../api/types";
-import { activeJobs, matchesQuery } from "../lib/jobs";
+import { activeJobs, foldText, matchesQuery } from "../lib/jobs";
+import { MIN_ONLINE_QUERY, normalizeQuery, onlineTrack, videoStates } from "../lib/search";
+import { useYoutubeSearch } from "../lib/useYoutubeSearch";
 import { useJobs } from "../state/jobs";
 import { usePlayer } from "../state/player";
 import { JobCard } from "./JobCard";
+import { OnlineResultCard, SourceBadge } from "./OnlineResultCard";
 import { Chip } from "./ui";
 
 function Empty({ icon, title, hint }: { icon: React.ReactNode; title: string; hint?: string }) {
@@ -80,6 +83,119 @@ function filterJobs(jobs: Job[], filter: Filter, query: string): Job[] {
   });
 }
 
+function GroupTitle({
+  icon,
+  children,
+  badge,
+  count,
+}: {
+  icon: React.ReactNode;
+  children: React.ReactNode;
+  badge: React.ReactNode;
+  count?: number;
+}) {
+  return (
+    <h3 className="mb-3 flex items-center gap-2 px-1 text-sm font-semibold tracking-wide text-muted uppercase">
+      {icon}
+      {children}
+      {badge}
+      {count ? <span className="text-xs font-medium normal-case tabular-nums">({count})</span> : null}
+    </h3>
+  );
+}
+
+/** Kết quả tìm kiếm gộp: nhóm "Trong thư viện" (đã tải) rồi nhóm "Trên YouTube" (online). */
+function SearchResults({
+  items,
+  youtube,
+  states,
+  online,
+  emptyFiltered,
+}: {
+  items: Job[];
+  youtube: ReturnType<typeof useYoutubeSearch>;
+  states: ReturnType<typeof videoStates>;
+  online: boolean;
+  emptyFiltered: boolean;
+}) {
+  const results = useMemo(
+    () => (youtube.state.status === "done" ? youtube.state.items : []),
+    [youtube.state],
+  );
+  // video đã có file thì chỉ xuất hiện ở nhóm "Đã tải", không lặp lại ở nhóm Online
+  const onlineItems = useMemo(
+    () => results.filter((r) => states.get(r.video_id)?.kind !== "downloaded"),
+    [results, states],
+  );
+  const playlist = useMemo(() => onlineItems.map(onlineTrack), [onlineItems]);
+
+  return (
+    <div className="flex flex-col gap-6">
+      <section aria-label="Trong thư viện">
+        <GroupTitle icon={<Headphones className="size-4" />} badge={<SourceBadge kind="downloaded" />} count={items.length}>
+          Trong thư viện
+        </GroupTitle>
+        {items.length === 0 ? (
+          <p className="px-1 text-sm text-muted">
+            {emptyFiltered ? "Không có bài nào khớp bộ lọc này." : "Chưa có bài nào đã tải khớp từ khóa."}
+          </p>
+        ) : (
+          <ul className="flex flex-col gap-3">
+            {items.map((job) => (
+              <li key={job.id}>
+                <JobCard job={job} playlist={items} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section aria-label="Trên YouTube">
+        <GroupTitle icon={<Cloud className="size-4" />} badge={<SourceBadge kind="online" />} count={onlineItems.length}>
+          Trên YouTube
+        </GroupTitle>
+        {!online ? (
+          <p className="px-1 text-sm text-muted">Đang offline nên chỉ tìm được trong thư viện.</p>
+        ) : youtube.state.status === "error" ? (
+          <div role="alert" className="flex items-start gap-3 rounded-xl bg-bad/10 p-3 text-sm text-bad">
+            <p className="min-w-0 flex-1 break-words">{youtube.state.message}</p>
+            <button
+              type="button"
+              onClick={youtube.retry}
+              className="flex h-11 shrink-0 items-center gap-1.5 rounded-lg border border-bad/40 px-3 font-semibold"
+            >
+              <RotateCcw className="size-4" /> Thử lại
+            </button>
+          </div>
+        ) : youtube.state.status !== "done" ? (
+          <p role="status" className="flex items-center gap-2 px-1 text-sm text-muted">
+            <Loader2 className="size-4 animate-spin" /> Đang tìm trên YouTube…
+          </p>
+        ) : onlineItems.length === 0 ? (
+          <p className="px-1 text-sm text-muted">
+            {results.length > 0 ? "Mọi kết quả đều đã có trong thư viện." : "YouTube không có kết quả nào."}
+          </p>
+        ) : (
+          <ul className="flex flex-col gap-3">
+            {onlineItems.map((r) => {
+              const st = states.get(r.video_id);
+              return (
+                <li key={r.video_id}>
+                  <OnlineResultCard
+                    result={r}
+                    downloading={st?.kind === "downloading" ? st.job : undefined}
+                    playlist={playlist}
+                  />
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}
+
 /** Thư viện để nghe nhạc (tìm kiếm + lọc + phát tất cả). Khi hiển thị sẽ tự đánh dấu đã xem. */
 export function HistorySection({
   visible = true,
@@ -90,11 +206,25 @@ export function HistorySection({
   onGoDownload?: () => void;
 }) {
   const player = usePlayer();
-  const { jobs, loaded, unseen, markSeen } = useJobs();
+  const { jobs, loaded, online, unseen, markSeen } = useJobs();
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
   const deferred = useDeferredValue(query);
-  const items = useMemo(() => filterJobs(jobs, filter, deferred), [jobs, filter, deferred]);
+  // gõ từ 2 ký tự trở lên: tìm cả trong thư viện lẫn trên YouTube
+  const searching = foldText(normalizeQuery(deferred)).length >= MIN_ONLINE_QUERY;
+  const youtube = useYoutubeSearch(deferred, online);
+  const states = useMemo(() => videoStates(jobs), [jobs]);
+  const filtered = useMemo(() => filterJobs(jobs, filter, deferred), [jobs, filter, deferred]);
+  // Video YouTube đã có file trên máy chủ thì thuộc nhóm "Đã tải", dù tiêu đề không chứa đúng từ khóa
+  const items = useMemo(() => {
+    if (!searching || filter !== "all" || youtube.state.status !== "done") return filtered;
+    const have = new Set(filtered.map((j) => j.id));
+    const extra = youtube.state.items.flatMap((r) => {
+      const st = states.get(r.video_id);
+      return st?.kind === "downloaded" && !have.has(st.job.id) ? [st.job] : [];
+    });
+    return [...filtered, ...extra];
+  }, [searching, filter, youtube.state, filtered, states]);
   const playable = useMemo(() => items.filter((j) => j.audio_url), [items]);
 
   useEffect(() => {
@@ -132,8 +262,8 @@ export function HistorySection({
         <Search className="size-5 shrink-0 text-muted" />
         <input
           type="search"
-          placeholder="Tìm theo tiêu đề, kênh…"
-          aria-label="Tìm trong lịch sử"
+          placeholder="Tìm trong thư viện và trên YouTube…"
+          aria-label="Tìm kiếm"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           className="h-12 min-w-0 flex-1 bg-transparent px-1 outline-none placeholder:text-muted/70 [&::-webkit-search-cancel-button]:hidden"
@@ -159,6 +289,14 @@ export function HistorySection({
 
       {!loaded ? (
         <SkeletonList rows={3} />
+      ) : searching ? (
+        <SearchResults
+          items={items}
+          youtube={youtube}
+          states={states}
+          online={online}
+          emptyFiltered={filter !== "all"}
+        />
       ) : items.length === 0 ? (
         query || filter !== "all" ? (
           <Empty icon={<Search className="size-6" />} title="Không có kết quả" hint="Thử từ khóa hoặc bộ lọc khác." />

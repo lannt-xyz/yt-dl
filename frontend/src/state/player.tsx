@@ -8,17 +8,20 @@ import {
   useRef,
   useState,
 } from "react";
-import type { Job } from "../api/types";
+import type { Track } from "../api/types";
+import { useToast } from "./toast";
 
 interface PlayerApi {
-  current: Job | null;
+  current: Track | null;
   playing: boolean;
+  /** Đang chờ dữ liệu (bấm phát một bài online mất vài giây để bắt đầu). */
+  loading: boolean;
   time: number;
   duration: number;
   /** `playlist`: danh sách đang hiển thị; hết bài thì tự phát bài kế tiếp trong danh sách này. */
-  toggle: (job: Job, playlist?: Job[]) => void;
+  toggle: (job: Track, playlist?: Track[]) => void;
   /** Luôn phát `job` từ đầu (kể cả khi đang phát chính bài đó), kèm danh sách phát. */
-  playFrom: (job: Job, playlist: Job[]) => void;
+  playFrom: (job: Track, playlist: Track[]) => void;
   next: () => void;
   prev: () => void;
   hasNext: boolean;
@@ -33,13 +36,17 @@ const PlayerContext = createContext<PlayerApi | null>(null);
 /** Một thẻ <audio> dùng chung; play() luôn được gọi từ thao tác chạm (yêu cầu của iOS). */
 export function PlayerProvider({ children }: { children: ReactNode }) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const [current, setCurrent] = useState<Job | null>(null);
+  const [current, setCurrent] = useState<Track | null>(null);
   const [playing, setPlaying] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const toast = useToast();
+  const toastRef = useRef(toast);
+  toastRef.current = toast;
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(0);
-  const [playlist, setPlaylist] = useState<Job[]>([]);
-  const playlistRef = useRef<Job[]>([]);
-  const currentRef = useRef<Job | null>(null);
+  const [playlist, setPlaylist] = useState<Track[]>([]);
+  const playlistRef = useRef<Track[]>([]);
+  const currentRef = useRef<Track | null>(null);
 
   const index = current ? playlist.findIndex((j) => j.id === current.id) : -1;
   const hasNext = index >= 0 && index < playlist.length - 1;
@@ -47,13 +54,16 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   const safePlay = useCallback((audio: HTMLAudioElement) => {
     audio.play().catch((e: unknown) => {
-      // đổi bài nhanh làm lần play() trước bị hủy (AbortError): không phải lỗi
-      if ((e as { name?: string } | null)?.name !== "AbortError") setPlaying(false);
+      // đổi bài nhanh làm lần play() trước bị hủy (AbortError): bài mới đã tự quản trạng thái của nó
+      if ((e as { name?: string } | null)?.name === "AbortError") return;
+      // bị chặn (NotAllowedError trên iOS) hoặc nguồn hỏng: không được để spinner quay mãi
+      setLoading(false);
+      setPlaying(false);
     });
   }, []);
 
   /** Phát một bài (luôn gọi từ thao tác chạm hoặc từ sự kiện `ended` của chính thẻ audio đang phát). */
-  const load = useCallback((job: Job) => {
+  const load = useCallback((job: Track) => {
     const audio = audioRef.current;
     if (!audio || !job.audio_url) return;
     audio.dataset.jobId = job.id;
@@ -62,6 +72,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     setCurrent(job);
     setTime(0);
     setDuration(job.duration ?? 0);
+    setLoading(true);
     safePlay(audio);
   }, [safePlay]);
 
@@ -90,8 +101,25 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     audio.addEventListener("timeupdate", sync);
     audio.addEventListener("loadedmetadata", sync);
     audio.addEventListener("play", () => setPlaying(true));
-    audio.addEventListener("pause", () => setPlaying(false));
+    audio.addEventListener("waiting", () => setLoading(true));
+    audio.addEventListener("playing", () => setLoading(false));
+    audio.addEventListener("canplay", () => setLoading(false));
+    audio.addEventListener("error", () => {
+      if (!audio.getAttribute("src")) return; // đóng trình phát: bỏ src nên cũng phát sinh lỗi
+      setLoading(false);
+      setPlaying(false);
+      toastRef.current.push({
+        tone: "error",
+        title: "Không phát được bài này",
+        text: "Thử lại sau ít phút, hoặc tải về rồi nghe.",
+      });
+    });
+    audio.addEventListener("pause", () => {
+      setPlaying(false);
+      setLoading(false); // tạm dừng khi đang đệm: không để spinner quay mãi
+    });
     audio.addEventListener("ended", () => {
+      setLoading(false);
       // tự chuyển bài như một trình nghe nhạc; hết danh sách thì dừng
       if (!step(1)) setPlaying(false);
     });
@@ -102,7 +130,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const toggle = useCallback(
-    (job: Job, list?: Job[]) => {
+    (job: Track, list?: Track[]) => {
       const audio = audioRef.current;
       if (!audio || !job.audio_url) return;
       if (list) {
@@ -124,7 +152,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   );
 
   const playFrom = useCallback(
-    (job: Job, list: Job[]) => {
+    (job: Track, list: Track[]) => {
       if (!job.audio_url) return;
       const playable = list.filter((j) => j.audio_url);
       playlistRef.current = playable;
@@ -196,6 +224,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     () => ({
       current,
       playing,
+      loading,
       time,
       duration,
       toggle,
@@ -216,10 +245,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           delete audio.dataset.jobId;
         }
         currentRef.current = null;
+        setLoading(false);
         setCurrent(null);
       },
     }),
-    [current, playing, time, duration, toggle, playFrom, next, prev, hasNext, hasPrev],
+    [current, playing, loading, time, duration, toggle, playFrom, next, prev, hasNext, hasPrev],
   );
 
   return <PlayerContext.Provider value={value}>{children}</PlayerContext.Provider>;

@@ -11,7 +11,7 @@ from app.services.ytdlp_manager import Runtime
 FAKE_RUNNER = textwrap.dedent(
     """
     import json, pathlib, sys, time
-    req = json.loads(sys.argv[1]); url = req["url"]
+    req = json.loads(sys.argv[1]); url = req.get("url", "")
     def emit(**e): print(json.dumps(e), flush=True)
     print("dòng rác không phải JSON")
     if req["cmd"] == "info":
@@ -21,6 +21,17 @@ FAKE_RUNNER = textwrap.dedent(
             sys.exit(0)
         emit(type="info", video_id="abc", title="Tựa", channel="Kênh",
              thumbnail=None, duration=12.5)
+    elif req["cmd"] == "search":
+        if req["query"] == "fail":
+            emit(type="error", message="HTTP Error 429: Too Many Requests"); sys.exit(1)
+        full = dict(video_id="dQw4w9WgXcQ", title="A", channel="K", thumbnail="t", duration=9.0)
+        bare = dict(video_id="9bZkp7q19f0", title=None, channel=None, thumbnail=None, duration=None)
+        emit(type="results", items=[full, bare])
+    elif req["cmd"] == "stream":
+        if "noStream" in url:
+            sys.exit(0)
+        emit(type="stream", url="https://a.googlevideo.com/z", headers={"UA": 1},
+             ext="m4a", filesize=77)
     elif req["cmd"] == "download":
         if "hang" in url:
             emit(type="progress", stage="downloading", percent=5); time.sleep(60)
@@ -136,3 +147,28 @@ def test_runtime_is_held_during_job(stub, tmp_path):
     )
     assert seen and all(n == 1 for n in seen)
     assert stub.active == 0
+
+
+def test_search_parses_results(stub):
+    items = SubprocessDownloader(stub).search("q", 5)
+    assert [i.video_id for i in items] == ["dQw4w9WgXcQ", "9bZkp7q19f0"]
+    assert items[0].channel == "K" and items[0].duration == 9.0
+    assert items[1].title == "Không có tiêu đề" and items[1].thumbnail is None
+
+
+def test_search_error_is_classified(stub):
+    with pytest.raises(DownloadError) as exc:
+        SubprocessDownloader(stub).search("fail", 5)
+    assert exc.value.code == "needs_update"
+
+
+def test_stream_source_parses_event(stub):
+    src = SubprocessDownloader(stub).stream_source("dQw4w9WgXcQ")
+    assert src.url == "https://a.googlevideo.com/z" and src.ext == "m4a" and src.filesize == 77
+    assert src.headers == {"UA": "1"}  # giá trị luôn là chuỗi
+
+
+def test_stream_source_without_event_raises(stub):
+    with pytest.raises(DownloadError) as exc:
+        SubprocessDownloader(stub).stream_source("noStream0000")
+    assert exc.value.code == "unavailable"

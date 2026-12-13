@@ -22,7 +22,9 @@ make test-frontend
 make serve            # build + chạy 1 cổng duy nhất tại :8000
 ```
 
-Mobile-first (iPhone/iPad là chính), dark/light theo hệ thống. Mở `/?url=<link>` để tự thêm link vào hàng đợi.
+Mobile-first (iPhone/iPad là chính), dark/light theo hệ thống.
+
+Màn hình chính là **Thư viện** để nghe nhạc (tab "Tải về" dành cho dán link, hàng đợi và cắt). Ô tìm kiếm gõ từ 2 ký tự sẽ tìm cả trong thư viện (nhóm "Đã tải", không cần dấu) lẫn trên YouTube (nhóm "Online"): bài online nghe được ngay qua `GET /api/stream/<video_id>` (server dùng yt-dlp lấy luồng audio rồi chuyển tiếp, hỗ trợ tua) hoặc bấm "Tải về" để lưu thành MP3. API: `GET /api/search?q=&limit=`. Mở `/?url=<link>` để tự thêm link vào hàng đợi.
 
 ## Kiểm thử
 

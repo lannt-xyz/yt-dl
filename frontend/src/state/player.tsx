@@ -102,17 +102,41 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     audio.addEventListener("loadedmetadata", sync);
     audio.addEventListener("play", () => setPlaying(true));
     audio.addEventListener("waiting", () => setLoading(true));
-    audio.addEventListener("playing", () => setLoading(false));
+    let probedSrc: string | null = null;
+    audio.addEventListener("playing", () => {
+      probedSrc = null; // phát được rồi: lần lỗi sau (cùng src) được hỏi lại lý do
+      setLoading(false);
+    });
     audio.addEventListener("canplay", () => setLoading(false));
     audio.addEventListener("error", () => {
-      if (!audio.getAttribute("src")) return; // đóng trình phát: bỏ src nên cũng phát sinh lỗi
+      const src = audio.getAttribute("src");
+      if (!src) return; // đóng trình phát: bỏ src nên cũng phát sinh lỗi
       setLoading(false);
       setPlaying(false);
-      toastRef.current.push({
-        tone: "error",
-        title: "Không phát được bài này",
-        text: "Thử lại sau ít phút, hoặc tải về rồi nghe.",
-      });
+      const fallback = "Thử lại sau ít phút, hoặc tải về rồi nghe.";
+      const notify = (reason?: string) =>
+        toastRef.current.push({
+          tone: "error",
+          title: "Không phát được bài này",
+          text: reason ? `${reason} ${fallback}` : fallback,
+        });
+      if (!src.includes("/api/stream/") || probedSrc === src) return notify();
+      // thẻ <audio> không cho đọc body lỗi: hỏi lại 1 byte để lấy lý do server trả về.
+      // Chỉ hỏi một lần cho mỗi src (mỗi lần hỏi là một lượt yt-dlp trên Pi) và có thời hạn.
+      probedSrc = src;
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), 8000);
+      fetch(src, { headers: { Range: "bytes=0-0" }, signal: ctl.signal })
+        .then(async (r) => (r.ok ? undefined : (await r.json())?.detail?.message))
+        .catch(() => undefined)
+        .then((reason) => {
+          clearTimeout(timer);
+          // đã đổi bài hoặc đóng trình phát trong lúc chờ: không báo lỗi của bài cũ
+          if (audio.getAttribute("src") !== src) return;
+          const clean =
+            typeof reason === "string" ? reason.replace(/https?:\/\/\S+/g, "…").slice(0, 160) : "";
+          notify(clean || undefined);
+        });
     });
     audio.addEventListener("pause", () => {
       setPlaying(false);

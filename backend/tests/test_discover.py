@@ -348,3 +348,23 @@ def test_discover_limits_concurrent_ytdlp_runs():
     for t in threads:
         t.join(5)
     assert peak[0] <= 2
+
+
+def test_stream_failure_is_logged(client, fake, caplog):
+    """Lý do 502 phải có trong log máy chủ để dò lỗi (toast phía client chỉ nói chung chung)."""
+    fake.fail_with = DownloadError("unknown", "Requested format is not available")
+    with caplog.at_level("WARNING", logger="uvicorn.error"):
+        r = client.get(f"/api/stream/{VIDEO_A}")
+    assert r.status_code == 502
+    assert "Requested format is not available" in caplog.text
+
+
+def test_error_log_masks_urls_and_skips_client_errors(client, fake, caplog):
+    fake.fail_with = DownloadError("unknown", "boom https://rr1.googlevideo.com/x?sig=SECRET end")
+    with caplog.at_level("WARNING", logger="uvicorn.error"):
+        client.get(f"/api/stream/{VIDEO_A}")
+    assert "SECRET" not in caplog.text and "boom <url> end" in caplog.text
+    caplog.clear()
+    with caplog.at_level("WARNING", logger="uvicorn.error"):
+        assert client.get("/api/stream/short").status_code == 422
+    assert caplog.text == ""

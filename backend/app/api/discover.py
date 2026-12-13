@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import logging
 import re
 from collections.abc import AsyncIterator, Iterator
 from typing import Annotated, Any
@@ -16,6 +17,7 @@ from ..services.discover import Discover, is_allowed_media_url
 from ..services.downloader import DownloadError, SearchItem, StreamSource
 
 router = APIRouter(prefix="/api", tags=["discover"])
+log = logging.getLogger("uvicorn.error")
 
 VIDEO_ID = re.compile(r"^[A-Za-z0-9_-]{11}$")
 RANGE = re.compile(r"^bytes=(\d*)-(\d*)$")
@@ -33,6 +35,8 @@ Svc = Annotated[Discover, Depends(get_discover)]
 
 
 def _error(status: int, code: str, message: str) -> HTTPException:
+    if status >= 500:  # lý do lỗi nằm trong body 502; ghi vào log để dò lỗi trên máy chủ
+        log.warning("discover %s: %s", code, re.sub(r"https?://\S+", "<url>", message))
     return HTTPException(status_code=status, detail={"code": code, "message": message})
 
 

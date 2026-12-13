@@ -101,6 +101,22 @@ describe("sắp xếp & lọc", () => {
     expect(matchesQuery(j, "SƠN")).toBe(true);
     expect(matchesQuery(j, "xyz")).toBe(false);
   });
+  it("matchesQuery tìm được khi gõ không dấu, sai thứ tự từ, hoặc thừa khoảng trắng", () => {
+    const j = makeJob({ title: "ĐA ĐOAN - MAD LONG | Ca Sĩ Mặt Nạ", channel: "Vie Channel" });
+    expect(matchesQuery(j, "da doan")).toBe(true);
+    expect(matchesQuery(j, "đa đoạn")).toBe(true); // khác dấu thanh vẫn khớp
+    expect(matchesQuery(j, "đa đóng")).toBe(false); // khác chữ thì không khớp
+    expect(matchesQuery(j, "mat na da doan")).toBe(true);
+    expect(matchesQuery(j, "  mad   long ")).toBe(true);
+    expect(matchesQuery(j, "vie")).toBe(true);
+    expect(matchesQuery(j, "da doan xyz")).toBe(false);
+    expect(matchesQuery(makeJob({ title: null, channel: null, video_id: null, url: "https://youtu.be/AbC" }), "abc")).toBe(true);
+    // chỉ dò theo ID video, không dò phần "https://youtu.be/..." có ở mọi bài
+    const withId = makeJob({ title: "Bài", channel: "Kênh", video_id: "dQw4w9WgXcQ" });
+    expect(matchesQuery(withId, "dqw4w9")).toBe(true);
+    expect(matchesQuery(withId, "youtu")).toBe(false);
+    expect(matchesQuery(withId, "https")).toBe(false);
+  });
   it("displayTitle có fallback", () => {
     expect(displayTitle(makeJob({ title: null, video_id: "abcdefghijk" }))).toBe("youtu.be/abcdefghijk");
   });

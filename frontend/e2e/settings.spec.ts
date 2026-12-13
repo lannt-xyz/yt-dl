@@ -3,7 +3,7 @@ import { reset, toast } from "./helpers";
 
 test.beforeEach(async ({ request, page }) => {
   await reset(request);
-  await page.goto("/");
+  await page.goto("/?tab=download");
   await page.getByRole("button", { name: "Cài đặt" }).click();
   await expect(page.getByRole("dialog", { name: "Cài đặt" })).toBeVisible();
 });

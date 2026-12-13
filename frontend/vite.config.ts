@@ -36,7 +36,7 @@ export default defineConfig({
         ],
         shortcuts: [
           { name: "Tải URL mới", url: "/?tab=download", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
-          { name: "Lịch sử", url: "/?tab=history", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
+          { name: "Thư viện", url: "/?tab=history", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
         ],
         // Android/Chrome: chia sẻ link từ app YouTube thẳng vào app này (iOS không hỗ trợ Share Target)
         share_target: {

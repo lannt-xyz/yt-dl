@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { Download, History } from "lucide-react";
+import { Download, Headphones } from "lucide-react";
 
 export type Tab = "download" | "history";
 
@@ -12,8 +12,8 @@ interface Props {
 
 export function BottomNav({ tab, onChange, unseen, active }: Props) {
   const items = [
+    { key: "history" as const, label: "Thư viện", icon: Headphones, badge: unseen },
     { key: "download" as const, label: "Tải về", icon: Download, badge: active },
-    { key: "history" as const, label: "Lịch sử", icon: History, badge: unseen },
   ];
   return (
     <nav

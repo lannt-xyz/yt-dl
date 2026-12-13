@@ -20,12 +20,12 @@ export async function bottomNavVisible(page: Page) {
   return page.getByRole("navigation", { name: "Điều hướng chính" }).isVisible();
 }
 
-/** Trên điện thoại/iPad dọc: chuyển sang tab Lịch sử; trên màn rộng thì lịch sử luôn hiển thị. */
+/** Trên điện thoại/iPad dọc: chuyển sang tab Thư viện; trên màn rộng thì thư viện luôn hiển thị. */
 export async function openHistory(page: Page) {
   if (await bottomNavVisible(page)) {
-    await page.getByRole("button", { name: /Lịch sử/ }).click();
+    await page.getByRole("button", { name: /Thư viện/ }).click();
   }
-  await expect(page.getByRole("region", { name: "Lịch sử" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Thư viện" })).toBeVisible();
 }
 
 export async function openDownloadTab(page: Page) {

@@ -54,10 +54,21 @@ export function activeJobs(jobs: Job[]): Job[] {
     });
 }
 
+/** Chữ thường, bỏ dấu tiếng Việt (kể cả đ/Đ) để gõ không dấu vẫn tìm được ("da doan" → "ĐA ĐOAN"). */
+export function foldText(text: string): string {
+  return text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/gi, "d")
+    .toLowerCase();
+}
+
+/** Mọi từ trong ô tìm kiếm đều phải xuất hiện (thứ tự bất kỳ) trong tiêu đề, kênh hoặc ID video (không dò trong phần "https://youtu.be/", vì nó có ở mọi bài). */
 export function matchesQuery(job: Job, query: string): boolean {
-  const q = query.trim().toLowerCase();
-  if (!q) return true;
-  return [job.title, job.channel, job.url].some((v) => v?.toLowerCase().includes(q));
+  const words = foldText(query).split(/\s+/).filter(Boolean);
+  if (words.length === 0) return true;
+  const haystack = foldText([job.title, job.channel, job.video_id ?? job.url].filter(Boolean).join(" "));
+  return words.every((w) => haystack.includes(w));
 }
 
 export function displayTitle(job: Job): string {

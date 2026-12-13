@@ -5,7 +5,7 @@ const ID = "dQw4w9WgXcQ";
 
 test.beforeEach(async ({ request, page }) => {
   await reset(request);
-  await page.goto("/");
+  await page.goto("/?tab=download");
 });
 
 test("dán link → tải xong → cắt → tải file MP3 về", async ({ page, request }) => {

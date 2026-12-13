@@ -1,4 +1,4 @@
-import { Pause, Play, X } from "lucide-react";
+import { Pause, Play, SkipBack, SkipForward, X } from "lucide-react";
 import { formatDuration } from "../lib/format";
 import { displayTitle } from "../lib/jobs";
 import { usePlayer } from "../state/player";
@@ -28,8 +28,14 @@ export function MiniPlayer() {
             <span className="w-10 text-right text-xs text-muted tabular-nums">{formatDuration(max)}</span>
           </div>
         </div>
+        <IconButton label="Bài trước" onClick={p.prev} disabled={!p.hasPrev}>
+          <SkipBack className="size-5" />
+        </IconButton>
         <IconButton label={p.playing ? "Tạm dừng" : "Phát"} tone="accent" onClick={() => p.toggle(p.current!)}>
           {p.playing ? <Pause className="size-5" /> : <Play className="size-5" />}
+        </IconButton>
+        <IconButton label="Bài kế tiếp" onClick={p.next} disabled={!p.hasNext}>
+          <SkipForward className="size-5" />
         </IconButton>
         <IconButton label="Đóng trình phát" onClick={p.close}>
           <X className="size-5" />

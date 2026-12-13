@@ -3,7 +3,7 @@ import { addUrl, cardFor, openHistory, reset, toast } from "./helpers";
 
 test.beforeEach(async ({ request, page }) => {
   await reset(request);
-  await page.goto("/");
+  await page.goto("/?tab=download");
 });
 
 test("link không phải YouTube: báo lỗi ngay, không tạo job", async ({ page }) => {

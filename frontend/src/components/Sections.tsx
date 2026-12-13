@@ -1,8 +1,9 @@
-import { Inbox, ListMusic, Search, X } from "lucide-react";
+import { Download, Inbox, ListMusic, Play, Search, X } from "lucide-react";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { type Job, isActive } from "../api/types";
 import { activeJobs, matchesQuery } from "../lib/jobs";
 import { useJobs } from "../state/jobs";
+import { usePlayer } from "../state/player";
 import { JobCard } from "./JobCard";
 import { Chip } from "./ui";
 
@@ -79,13 +80,22 @@ function filterJobs(jobs: Job[], filter: Filter, query: string): Job[] {
   });
 }
 
-/** Lịch sử đầy đủ (tìm kiếm + lọc). Khi hiển thị sẽ tự đánh dấu đã xem. */
-export function HistorySection({ visible = true }: { visible?: boolean }) {
+/** Thư viện để nghe nhạc (tìm kiếm + lọc + phát tất cả). Khi hiển thị sẽ tự đánh dấu đã xem. */
+export function HistorySection({
+  visible = true,
+  onGoDownload,
+}: {
+  visible?: boolean;
+  /** Chuyển sang màn hình tải / cắt (chỉ cần trên điện thoại, nơi hai màn hình tách riêng). */
+  onGoDownload?: () => void;
+}) {
+  const player = usePlayer();
   const { jobs, loaded, unseen, markSeen } = useJobs();
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
   const deferred = useDeferredValue(query);
   const items = useMemo(() => filterJobs(jobs, filter, deferred), [jobs, filter, deferred]);
+  const playable = useMemo(() => items.filter((j) => j.audio_url), [items]);
 
   useEffect(() => {
     if (!visible || unseen === 0) return;
@@ -94,8 +104,30 @@ export function HistorySection({ visible = true }: { visible?: boolean }) {
   }, [visible, unseen, markSeen]);
 
   return (
-    <section aria-label="Lịch sử">
-      <SectionTitle>Lịch sử</SectionTitle>
+    <section aria-label="Thư viện">
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <h2 className="px-1 text-sm font-semibold tracking-wide text-muted uppercase">Thư viện</h2>
+        <div className="flex items-center gap-2">
+          {playable.length > 0 && (
+            <button
+              type="button"
+              onClick={() => player.toggle(playable[0], items)}
+              className="flex h-10 items-center gap-1.5 rounded-xl bg-accent-soft px-3 text-sm font-semibold text-accent"
+            >
+              <Play className="size-4" /> Phát tất cả
+            </button>
+          )}
+          {onGoDownload && (
+            <button
+              type="button"
+              onClick={onGoDownload}
+              className="flex h-10 items-center gap-1.5 rounded-xl border border-line px-3 text-sm font-semibold lg:hidden"
+            >
+              <Download className="size-4" /> Tải / cắt
+            </button>
+          )}
+        </div>
+      </div>
       <div className="mb-3 flex items-center gap-1 rounded-xl border border-line bg-surface pr-1 pl-3 focus-within:border-accent">
         <Search className="size-5 shrink-0 text-muted" />
         <input

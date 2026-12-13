@@ -30,7 +30,7 @@ test.describe("trợ năng (axe, WCAG 2.1 AA) — sáng và tối", () => {
     test(`các màn hình chính (${scheme})`, async ({ page, request }) => {
       await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
       await reset(request);
-      await page.goto("/");
+      await page.goto("/?tab=download");
       await expectNoViolations(page, `${scheme}: trống`);
 
       await addUrl(page, ID);
@@ -61,7 +61,7 @@ test.describe("trợ năng (axe, WCAG 2.1 AA) — sáng và tối", () => {
 });
 
 test("điều hướng bằng bàn phím: Tab tới nút Cài đặt và mở bằng Enter", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?tab=download");
   const settings = page.getByRole("button", { name: "Cài đặt" });
   await settings.focus();
   await expect(settings).toBeFocused();

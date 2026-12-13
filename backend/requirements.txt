@@ -1,6 +1,6 @@
 fastapi>=0.115
 uvicorn>=0.30
-yt-dlp[default]==2026.10.26
+yt-dlp[default]==2026.12.12
 packaging>=23
 pywebpush>=2.0
 requests>=2.31

@@ -20,7 +20,7 @@ export async function bottomNavVisible(page: Page) {
   return page.getByRole("navigation", { name: "Điều hướng chính" }).isVisible();
 }
 
-/** Trên điện thoại/iPad dọc: chuyển sang tab Lịch sử; trên màn rộng thì lịch sử luôn hiển thị. */
+/** Trên điện thoại/iPad dọc: chuyển sang tab Thư viện; trên màn rộng thì thư viện luôn hiển thị. */
 export async function openHistory(page: Page) {
   if (await bottomNavVisible(page)) {
     await page.getByRole("button", { name: /Thư viện/ }).click();

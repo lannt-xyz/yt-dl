@@ -111,8 +111,8 @@ export function HistorySection({
           {playable.length > 0 && (
             <button
               type="button"
-              onClick={() => player.toggle(playable[0], items)}
-              className="flex h-10 items-center gap-1.5 rounded-xl bg-accent-soft px-3 text-sm font-semibold text-accent"
+              onClick={() => player.playFrom(playable[0], items)}
+              className="flex h-11 items-center gap-1.5 rounded-xl bg-accent-soft px-3 text-sm font-semibold text-accent"
             >
               <Play className="size-4" /> Phát tất cả
             </button>
@@ -121,7 +121,7 @@ export function HistorySection({
             <button
               type="button"
               onClick={onGoDownload}
-              className="flex h-10 items-center gap-1.5 rounded-xl border border-line px-3 text-sm font-semibold lg:hidden"
+              className="flex h-11 items-center gap-1.5 rounded-xl border border-line px-3 text-sm font-semibold lg:hidden"
             >
               <Download className="size-4" /> Tải / cắt
             </button>
@@ -165,8 +165,8 @@ export function HistorySection({
         ) : (
           <Empty
             icon={<Inbox className="size-6" />}
-            title="Chưa có gì trong lịch sử"
-            hint="Dán một link YouTube để bắt đầu. Các bản đã tải sẽ xuất hiện ở đây."
+            title="Thư viện đang trống"
+            hint="Bấm “Tải / cắt” rồi dán một link YouTube để bắt đầu. Các bản đã tải sẽ xuất hiện ở đây."
           />
         )
       ) : (

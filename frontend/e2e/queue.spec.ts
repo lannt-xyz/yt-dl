@@ -8,7 +8,7 @@ test.beforeEach(async ({ request, page }) => {
   await page.goto("/?tab=download");
 });
 
-test("dán 3 link liên tiếp: chạy tuần tự, báo từng cái, đủ trong lịch sử", async ({ page }) => {
+test("thêm 3 link liên tiếp: chạy tuần tự, báo từng cái, đủ trong lịch sử", async ({ page }) => {
   for (const id of IDS) await addUrl(page, id);
 
   const queue = page.getByRole("region", { name: "Hàng đợi" });

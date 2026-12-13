@@ -304,7 +304,7 @@ export function HistorySection({
           <Empty
             icon={<Inbox className="size-6" />}
             title="Thư viện đang trống"
-            hint="Bấm “Tải / cắt” rồi dán một link YouTube để bắt đầu. Các bản đã tải sẽ xuất hiện ở đây."
+            hint="Gõ tên bài vào ô tìm kiếm rồi bấm Tải về để bắt đầu. Các bản đã tải sẽ xuất hiện ở đây."
           />
         )
       ) : (
@@ -329,7 +329,7 @@ export function RecentSection({ onSeeAll }: { onSeeAll: () => void }) {
       <Empty
         icon={<ListMusic className="size-6" />}
         title="Sẵn sàng tải"
-        hint="Dán link YouTube ở trên. Bạn có thể thêm nhiều link liên tiếp, app sẽ tải lần lượt."
+        hint="Tìm bài ở tab Thư viện rồi bấm Tải về trên kết quả YouTube. Có thể thêm nhiều bài liên tiếp, app sẽ tải lần lượt."
       />
     ) : null;
   }

@@ -1,15 +1,14 @@
 import { expect, test } from "@playwright/test";
-import { addUrl, cardFor, openHistory, reset, toast } from "./helpers";
+import { addUrl, cardFor, openHistory, reset, shareUrl, toast } from "./helpers";
 
 test.beforeEach(async ({ request, page }) => {
   await reset(request);
   await page.goto("/?tab=download");
 });
 
-test("link không phải YouTube: báo lỗi ngay, không tạo job", async ({ page }) => {
-  await page.getByLabel("Link YouTube").fill("https://example.com/video");
-  await page.getByRole("button", { name: /thêm vào hàng đợi/i }).click();
-  await expect(page.getByRole("alert")).toContainText("không phải link YouTube");
+test("mở /?url= với link không phải YouTube: báo lỗi ngay, không tạo job", async ({ page }) => {
+  await page.goto("/?url=" + encodeURIComponent("https://example.com/video"));
+  await expect(page.getByText("Đây không phải link YouTube")).toBeVisible();
   await openHistory(page);
   await expect(page.getByRole("article")).toHaveCount(0);
 });
@@ -40,7 +39,7 @@ test("lỗi cần cập nhật yt-dlp: một chạm để cập nhật và tải
 test("link trùng: hỏi lại, cho tải lại bản mới", async ({ page }) => {
   await addUrl(page, "dQw4w9WgXcQ");
   await expect(toast(page, "Tải xong")).toBeVisible();
-  await addUrl(page, "dQw4w9WgXcQ");
+  await shareUrl(page, "dQw4w9WgXcQ");
   const dialog = page.getByRole("dialog", { name: "Video này đã được tải" });
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "Tải lại bản mới" }).click();
@@ -50,9 +49,9 @@ test("link trùng: hỏi lại, cho tải lại bản mới", async ({ page }) =
 });
 
 test("link đang trong hàng đợi: báo thay vì tạo trùng", async ({ page }) => {
-  await addUrl(page, "slowAAAAAAA");
+  await shareUrl(page, "slowAAAAAAA");
   await expect(toast(page, "Đã thêm vào hàng đợi")).toBeVisible();
-  await addUrl(page, "slowAAAAAAA");
+  await shareUrl(page, "slowAAAAAAA");
   await expect(toast(page, "Video này đang trong hàng đợi")).toBeVisible();
   await expect(page.getByRole("region", { name: "Hàng đợi" }).getByRole("article")).toHaveCount(1);
 });

@@ -10,10 +10,15 @@ export async function reset(request: APIRequestContext) {
   expect(res.ok()).toBeTruthy();
 }
 
-/** Dán link vào ô nhập rồi bấm thêm vào hàng đợi. */
+/** Thêm video vào hàng đợi (UI không còn ô dán link nên gọi thẳng API; app tự cập nhật qua SSE/polling). */
 export async function addUrl(page: Page, id: string) {
-  await page.getByLabel("Link YouTube").fill(ytUrl(id));
-  await page.getByRole("button", { name: /thêm vào hàng đợi/i }).click();
+  const res = await page.request.post("/api/jobs", { data: { url: ytUrl(id) } });
+  expect(res.ok(), `thêm ${id} lỗi: ${res.status()}`).toBeTruthy();
+}
+
+/** Mở app bằng link chia sẻ /?url=… (Share Target / Shortcut): app tự thêm vào hàng đợi, có toast và hộp thoại trùng. */
+export async function shareUrl(page: Page, id: string) {
+  await page.goto(`/?tab=download&url=${encodeURIComponent(ytUrl(id))}`);
 }
 
 export async function bottomNavVisible(page: Page) {

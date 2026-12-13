@@ -10,7 +10,7 @@ import { SettingsSheet } from "./components/SettingsSheet";
 import { IconButton } from "./components/ui";
 import { useYtdlp } from "./state/ytdlp";
 import { HistorySection, QueueSection, RecentSection } from "./components/Sections";
-import { UrlForm } from "./components/UrlForm";
+import { ShareLink } from "./components/ShareLink";
 import { isActive } from "./api/types";
 import { useJobs } from "./state/jobs";
 
@@ -72,7 +72,6 @@ export default function App() {
 
       <main className="mx-auto max-w-2xl px-4 pt-5 lg:grid lg:max-w-6xl lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] lg:gap-8">
         <div className={clsx("flex flex-col gap-6", tab !== "download" && "hidden lg:flex")}>
-          <UrlForm />
           <QueueSection />
           <div className="lg:hidden">
             <RecentSection onSeeAll={() => setTab("history")} />
@@ -89,6 +88,7 @@ export default function App() {
         </div>
       </main>
 
+      <ShareLink />
       <PwaUpdater />
       <MiniPlayer />
       {settingsOpen && <SettingsSheet onClose={() => setSettingsOpen(false)} />}

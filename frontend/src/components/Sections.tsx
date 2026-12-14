@@ -1,11 +1,25 @@
-import { Cloud, Download, Headphones, Inbox, ListMusic, Loader2, Play, RotateCcw, Search, X } from "lucide-react";
+import {
+  ArrowDownToLine,
+  ClipboardPaste,
+  Cloud,
+  Download,
+  Headphones,
+  Inbox,
+  ListMusic,
+  Loader2,
+  Play,
+  RotateCcw,
+  Search,
+  X,
+} from "lucide-react";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { type Job, isActive } from "../api/types";
 import { activeJobs, foldText, matchesQuery } from "../lib/jobs";
-import { MIN_ONLINE_QUERY, normalizeQuery, onlineTrack, videoStates } from "../lib/search";
+import { MIN_ONLINE_QUERY, normalizeQuery, onlineTrack, searchLink, videoStates } from "../lib/search";
 import { useYoutubeSearch } from "../lib/useYoutubeSearch";
 import { useJobs } from "../state/jobs";
 import { usePlayer } from "../state/player";
+import { useToast } from "../state/toast";
 import { JobCard } from "./JobCard";
 import { OnlineResultCard, SourceBadge } from "./OnlineResultCard";
 import { Chip } from "./ui";
@@ -111,13 +125,18 @@ function SearchResults({
   states,
   online,
   emptyFiltered,
+  isLink,
 }: {
   items: Job[];
   youtube: ReturnType<typeof useYoutubeSearch>;
   states: ReturnType<typeof videoStates>;
   online: boolean;
   emptyFiltered: boolean;
+  isLink: boolean;
 }) {
+  const { submit } = useJobs();
+  const toast = useToast();
+  const [bulkBusy, setBulkBusy] = useState(false);
   const results = useMemo(
     () => (youtube.state.status === "done" ? youtube.state.items : []),
     [youtube.state],
@@ -128,6 +147,31 @@ function SearchResults({
     [results, states],
   );
   const playlist = useMemo(() => onlineItems.map(onlineTrack), [onlineItems]);
+  const linkInfo = youtube.state.status === "done" ? youtube.state.link : undefined;
+  const isPlaylist = linkInfo?.kind === "playlist";
+  // video chưa có file và chưa nằm trong hàng đợi: những gì "Tải tất cả" sẽ thêm
+  const todo = useMemo(() => onlineItems.filter((r) => states.get(r.video_id)?.kind !== "downloading"), [onlineItems, states]);
+  const truncated = isPlaylist && linkInfo?.limit != null && results.length >= linkInfo.limit;
+
+  const downloadAll = async () => {
+    setBulkBusy(true);
+    let added = 0;
+    let failed = 0;
+    for (const r of todo) {
+      const res = await submit(r.url);
+      if (res.kind === "created") added += 1;
+      else if (res.kind === "error") {
+        failed += todo.length - todo.indexOf(r); // lỗi (hết phiên, server sập…): dừng, không gửi tiếp
+        break;
+      }
+    }
+    setBulkBusy(false);
+    toast.push({
+      tone: failed > 0 ? "error" : "info",
+      title: added > 0 ? `Đã thêm ${added} bài vào hàng đợi` : "Không có bài nào được thêm",
+      text: failed > 0 ? `${failed} bài không thêm được.` : added > 0 ? "Sẽ báo cho bạn khi tải xong." : undefined,
+    });
+  };
 
   return (
     <div className="flex flex-col gap-6">
@@ -152,8 +196,27 @@ function SearchResults({
 
       <section aria-label="Trên YouTube">
         <GroupTitle icon={<Cloud className="size-4" />} badge={<SourceBadge kind="online" />} count={onlineItems.length}>
-          Trên YouTube
+          {isPlaylist ? "Danh sách phát" : "Trên YouTube"}
         </GroupTitle>
+        {isPlaylist && (
+          <div className="mb-3 flex items-center justify-between gap-3 px-1">
+            <p className="min-w-0 truncate text-sm font-medium">{linkInfo?.title ?? "Danh sách phát"}</p>
+            {todo.length > 0 && (
+              <button
+                type="button"
+                disabled={bulkBusy}
+                onClick={() => void downloadAll()}
+                className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl border border-line px-3 text-sm font-semibold hover:bg-surface-2 disabled:opacity-60"
+              >
+                {bulkBusy ? <Loader2 className="size-4 animate-spin" /> : <ArrowDownToLine className="size-4" />}
+                Tải tất cả ({todo.length})
+              </button>
+            )}
+          </div>
+        )}
+        {truncated && (
+          <p className="mb-3 px-1 text-xs text-muted">Chỉ hiện {linkInfo?.limit} video đầu tiên của danh sách.</p>
+        )}
         {!online ? (
           <p className="px-1 text-sm text-muted">Đang offline nên chỉ tìm được trong thư viện.</p>
         ) : youtube.state.status === "error" ? (
@@ -173,7 +236,11 @@ function SearchResults({
           </p>
         ) : onlineItems.length === 0 ? (
           <p className="px-1 text-sm text-muted">
-            {results.length > 0 ? "Mọi kết quả đều đã có trong thư viện." : "YouTube không có kết quả nào."}
+            {results.length > 0
+              ? "Mọi kết quả đều đã có trong thư viện."
+              : isLink
+                ? "Link này không có video nào nghe được."
+                : "YouTube không có kết quả nào."}
           </p>
         ) : (
           <ul className="flex flex-col gap-3">
@@ -206,25 +273,44 @@ export function HistorySection({
   onGoDownload?: () => void;
 }) {
   const player = usePlayer();
+  const toast = useToast();
   const { jobs, loaded, online, unseen, markSeen } = useJobs();
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
+  // Clipboard API chỉ có trên trang https/localhost; thiếu thì ẩn nút, vẫn dán tay được
+  const canPaste = typeof navigator !== "undefined" && typeof navigator.clipboard?.readText === "function";
+  const paste = async () => {
+    try {
+      const text = (await navigator.clipboard.readText()).trim();
+      if (text) setQuery(text);
+      else toast.push({ tone: "info", title: "Clipboard đang trống" });
+    } catch {
+      toast.push({ tone: "error", title: "Không đọc được clipboard", text: "Hãy cho phép dán, hoặc dán tay vào ô." });
+    }
+  };
   const deferred = useDeferredValue(query);
   // gõ từ 2 ký tự trở lên: tìm cả trong thư viện lẫn trên YouTube
-  const searching = foldText(normalizeQuery(deferred)).length >= MIN_ONLINE_QUERY;
+  // dán link YouTube (video hoặc danh sách phát) cũng là tìm kiếm: hiện đúng các video trong link
+  const link = useMemo(() => searchLink(deferred), [deferred]);
+  const searching = link !== null || foldText(normalizeQuery(deferred)).length >= MIN_ONLINE_QUERY;
   const youtube = useYoutubeSearch(deferred, online);
   const states = useMemo(() => videoStates(jobs), [jobs]);
-  const filtered = useMemo(() => filterJobs(jobs, filter, deferred), [jobs, filter, deferred]);
+  const filtered = useMemo(() => {
+    if (link === null) return filterJobs(jobs, filter, deferred);
+    const ids =
+      youtube.state.status === "done" ? new Set(youtube.state.items.map((r) => r.video_id)) : new Set<string>();
+    return filterJobs(jobs, filter, "").filter((j) => j.kind === "download" && j.video_id && ids.has(j.video_id));
+  }, [jobs, filter, deferred, link, youtube.state]);
   // Video YouTube đã có file trên máy chủ thì thuộc nhóm "Đã tải", dù tiêu đề không chứa đúng từ khóa
   const items = useMemo(() => {
-    if (!searching || filter !== "all" || youtube.state.status !== "done") return filtered;
+    if (!searching || link !== null || filter !== "all" || youtube.state.status !== "done") return filtered;
     const have = new Set(filtered.map((j) => j.id));
     const extra = youtube.state.items.flatMap((r) => {
       const st = states.get(r.video_id);
       return st?.kind === "downloaded" && !have.has(st.job.id) ? [st.job] : [];
     });
     return [...filtered, ...extra];
-  }, [searching, filter, youtube.state, filtered, states]);
+  }, [searching, link, filter, youtube.state, filtered, states]);
   const playable = useMemo(() => items.filter((j) => j.audio_url), [items]);
 
   useEffect(() => {
@@ -262,13 +348,13 @@ export function HistorySection({
         <Search className="size-5 shrink-0 text-muted" />
         <input
           type="search"
-          placeholder="Tìm trong thư viện và trên YouTube…"
+          placeholder="Tìm bài hoặc dán link YouTube…"
           aria-label="Tìm kiếm"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           className="h-12 min-w-0 flex-1 bg-transparent px-1 outline-none placeholder:text-muted/70 [&::-webkit-search-cancel-button]:hidden"
         />
-        {query && (
+        {query ? (
           <button
             type="button"
             aria-label="Xóa tìm kiếm"
@@ -277,6 +363,17 @@ export function HistorySection({
           >
             <X className="size-4" />
           </button>
+        ) : (
+          canPaste && (
+            <button
+              type="button"
+              aria-label="Dán từ clipboard"
+              onClick={() => void paste()}
+              className="flex h-11 items-center gap-1.5 rounded-lg px-3 text-sm font-semibold text-accent hover:bg-surface-2"
+            >
+              <ClipboardPaste className="size-4" /> Dán
+            </button>
+          )
         )}
       </div>
       <div className="-mx-4 mb-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
@@ -296,6 +393,7 @@ export function HistorySection({
           states={states}
           online={online}
           emptyFiltered={filter !== "all"}
+          isLink={link !== null}
         />
       ) : items.length === 0 ? (
         query || filter !== "all" ? (
@@ -304,7 +402,7 @@ export function HistorySection({
           <Empty
             icon={<Inbox className="size-6" />}
             title="Thư viện đang trống"
-            hint="Gõ tên bài vào ô tìm kiếm rồi bấm Tải về để bắt đầu. Các bản đã tải sẽ xuất hiện ở đây."
+            hint="Gõ tên bài hoặc dán link YouTube vào ô tìm kiếm rồi bấm Tải về. Các bản đã tải sẽ xuất hiện ở đây."
           />
         )
       ) : (
@@ -329,7 +427,7 @@ export function RecentSection({ onSeeAll }: { onSeeAll: () => void }) {
       <Empty
         icon={<ListMusic className="size-6" />}
         title="Sẵn sàng tải"
-        hint="Tìm bài ở tab Thư viện rồi bấm Tải về trên kết quả YouTube. Có thể thêm nhiều bài liên tiếp, app sẽ tải lần lượt."
+        hint="Tìm bài hoặc dán link YouTube ở tab Thư viện rồi bấm Tải về trên kết quả. Có thể thêm nhiều bài liên tiếp, app sẽ tải lần lượt."
       />
     ) : null;
   }

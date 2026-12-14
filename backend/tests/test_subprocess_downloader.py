@@ -27,6 +27,12 @@ FAKE_RUNNER = textwrap.dedent(
         full = dict(video_id="dQw4w9WgXcQ", title="A", channel="K", thumbnail="t", duration=9.0)
         bare = dict(video_id="9bZkp7q19f0", title=None, channel=None, thumbnail=None, duration=None)
         emit(type="results", items=[full, bare])
+    elif req["cmd"] == "resolve":
+        if req["id"] == "FAILFAILFAIL":
+            emit(type="error", message="HTTP Error 429: Too Many Requests"); sys.exit(1)
+        item = dict(video_id="dQw4w9WgXcQ", title="A", channel="K", thumbnail="t", duration=9.0)
+        emit(type="resolved", title="Danh sách" if req["kind"] == "playlist" else None,
+             items=[item, dict(video_id="9bZkp7q19f0")])
     elif req["cmd"] == "stream":
         if "noStream" in url:
             sys.exit(0)
@@ -172,3 +178,17 @@ def test_stream_source_without_event_raises(stub):
     with pytest.raises(DownloadError) as exc:
         SubprocessDownloader(stub).stream_source("noStream0000")
     assert exc.value.code == "unavailable"
+
+
+def test_resolve_parses_event_and_passes_request(stub):
+    link = SubprocessDownloader(stub).resolve("playlist", "PLabcdefghij", 50)
+    assert link.kind == "playlist" and link.title == "Danh sách"
+    assert [i.video_id for i in link.items] == ["dQw4w9WgXcQ", "9bZkp7q19f0"]
+    assert link.items[1].title == "Không có tiêu đề" and link.items[1].duration is None
+    assert SubprocessDownloader(stub).resolve("video", "dQw4w9WgXcQ", 1).title is None
+
+
+def test_resolve_error_is_classified(stub):
+    with pytest.raises(DownloadError) as exc:
+        SubprocessDownloader(stub).resolve("playlist", "FAILFAILFAIL", 5)
+    assert exc.value.code == "needs_update"

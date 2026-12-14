@@ -50,9 +50,35 @@ def extract_video_id(url: str) -> str:
     else:
         raise InvalidUrlError("Chỉ hỗ trợ link YouTube")
 
-    if not candidate or not _VIDEO_ID.match(candidate):
+    if not candidate or not _VIDEO_ID.fullmatch(candidate):
         raise InvalidUrlError("Không tìm thấy video trong URL (playlist/kênh không được hỗ trợ)")
     return candidate
+
+
+_PLAYLIST_ID = re.compile(r"^[A-Za-z0-9_-]{10,80}$")
+
+
+def extract_playlist_id(url: str) -> str | None:
+    """ID danh sách phát nếu ``url`` là trang playlist của YouTube (``/playlist?list=...``).
+
+    Link video có kèm ``list=`` (``watch?v=..&list=..``) vẫn là link video, nên trả ``None``.
+    """
+    text = (url or "").strip()
+    if not text:
+        return None
+    if "://" not in text:
+        text = "https://" + text
+    try:
+        parsed = urlparse(text)
+    except ValueError:
+        return None
+    if parsed.scheme not in ("http", "https") or (parsed.hostname or "").lower() not in _YT_HOSTS:
+        return None
+    parts = [p for p in parsed.path.split("/") if p]
+    if parts != ["playlist"]:
+        return None
+    value = (parse_qs(parsed.query).get("list") or [""])[0]
+    return value if _PLAYLIST_ID.fullmatch(value) else None
 
 
 def canonical_url(video_id: str) -> str:

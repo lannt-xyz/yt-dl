@@ -101,3 +101,16 @@ def test_fake_search_error_and_private_stream(fake_client):
     assert r.status_code == 502 and r.json()["detail"]["code"] == "network"
     s = fake_client.get(f"/api/stream/{PRIVATE_ID}")
     assert s.status_code == 502 and s.json()["detail"]["code"] == "private"
+
+
+def test_fake_resolve_video_playlist_and_error(fake_client):
+    p = fake_client.get(
+        "/api/resolve", params={"url": "https://www.youtube.com/playlist?list=PLfakeList01"}
+    ).json()
+    assert p["kind"] == "playlist" and [i["video_id"] for i in p["items"]] == [
+        "fakePlst001", "fakePlst002", "fakePlst003"
+    ]  # fmt: skip
+    v = fake_client.get("/api/resolve", params={"url": "https://youtu.be/fakeVid0001"}).json()
+    assert v["kind"] == "video" and v["items"][0]["video_id"] == "fakeVid0001"
+    bad = fake_client.get("/api/resolve", params={"url": "https://youtu.be/fakeloi0001"})
+    assert bad.status_code == 502 and bad.json()["detail"]["code"] == "network"

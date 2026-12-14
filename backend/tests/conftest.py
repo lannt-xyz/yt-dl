@@ -14,6 +14,7 @@ from app.main import create_app
 from app.services.downloader import (
     DownloadError,
     JobCancelledError,
+    ResolvedLink,
     SearchItem,
     StreamSource,
     VideoInfo,
@@ -42,6 +43,7 @@ class FakeDownloader:
         self.delay = 0.0
         self.calls: list[str] = []
         self.search_calls: list[tuple[str, int]] = []
+        self.resolve_calls: list[tuple[str, str, int]] = []
         self.stream_calls: list[str] = []
         self.source = StreamSource(
             url="https://rr1---sn-test.googlevideo.com/videoplayback?id=1",
@@ -62,6 +64,23 @@ class FakeDownloader:
             raise self.fail_with
         vid = url.split("v=")[-1]
         return VideoInfo(vid, f"Video {vid}", "Kênh thử", f"https://img/{vid}.jpg", self.seconds)
+
+    def resolve(self, kind: str, ident: str, limit: int) -> ResolvedLink:
+        self.resolve_calls.append((kind, ident, limit))
+        if self.fail_with:
+            raise self.fail_with
+        if kind == "playlist":
+            return ResolvedLink(
+                "playlist",
+                "Danh sách A",
+                [
+                    SearchItem(VIDEO_A, "P1", "Kênh", None, 10.0),
+                    SearchItem(VIDEO_B, "P2", None, None, None),
+                ],
+            )
+        return ResolvedLink(
+            "video", None, [SearchItem(ident, f"Video {ident}", "Kênh", None, 99.0)]
+        )
 
     def search(self, query: str, limit: int) -> list[SearchItem]:
         self.search_calls.append((query, limit))

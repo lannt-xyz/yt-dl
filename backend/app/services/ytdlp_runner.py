@@ -78,6 +78,59 @@ def run_info(req: dict[str, Any], emit: Emit) -> None:
 _VIDEO_ID = re.compile(r"^[A-Za-z0-9_-]{11}$")
 
 
+def _flat_item(entry: dict[str, Any], vid: str) -> dict[str, Any]:
+    thumbs = [t.get("url") for t in entry.get("thumbnails") or [] if t.get("url")]
+    return {
+        "video_id": vid,
+        "title": entry.get("title") or "Không có tiêu đề",
+        "channel": entry.get("channel") or entry.get("uploader"),
+        "thumbnail": entry.get("thumbnail")
+        or (thumbs[-1] if thumbs else f"https://i.ytimg.com/vi/{vid}/mqdefault.jpg"),
+        "duration": float(entry["duration"]) if entry.get("duration") else None,
+    }
+
+
+_UNPLAYABLE_TITLES = {"[private video]", "[deleted video]"}
+_PLAYLIST_ID = re.compile(r"^[A-Za-z0-9_-]{10,80}$")
+
+
+def run_resolve(req: dict[str, Any], emit: Emit) -> None:
+    """Đọc link YouTube dán vào: một video (đủ metadata) hoặc các video trong danh sách phát."""
+    import yt_dlp
+
+    kind, ident = req.get("kind"), str(req.get("id") or "")
+    limit = max(1, min(int(req.get("limit", 100)), 200))
+    if kind == "video" and _VIDEO_ID.fullmatch(ident):
+        opts = {**_base_opts(req.get("ffmpeg")), "skip_download": True}
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            info = ydl.extract_info(f"https://www.youtube.com/watch?v={ident}", download=False)
+        if not info:
+            raise RuntimeError("Video unavailable: không lấy được thông tin")
+        emit({"type": "resolved", "title": None, "items": [_flat_item(info, ident)]})
+        return
+    if kind == "playlist" and _PLAYLIST_ID.fullmatch(ident):
+        opts = {
+            **_base_opts(req.get("ffmpeg")),
+            "noplaylist": False,
+            "skip_download": True,
+            "extract_flat": "in_playlist",
+            "playlistend": limit,
+        }
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            info = ydl.extract_info(
+                f"https://www.youtube.com/playlist?list={ident}", download=False
+            )
+        items = []
+        for entry in (info or {}).get("entries") or []:
+            vid = (entry or {}).get("id") or ""
+            title = str(entry.get("title") or "") if entry else ""
+            if _VIDEO_ID.fullmatch(vid) and title.lower() not in _UNPLAYABLE_TITLES:
+                items.append(_flat_item(entry, vid))
+        emit({"type": "resolved", "title": (info or {}).get("title"), "items": items[:limit]})
+        return
+    raise ValueError("Link YouTube không hợp lệ")
+
+
 def run_search(req: dict[str, Any], emit: Emit) -> None:
     """Tìm video trên YouTube (``ytsearchN:``), chỉ lấy metadata nhanh của từng kết quả."""
     import yt_dlp
@@ -94,19 +147,9 @@ def run_search(req: dict[str, Any], emit: Emit) -> None:
     items: list[dict[str, Any]] = []
     for entry in (info or {}).get("entries") or []:
         vid = (entry or {}).get("id") or ""
-        if not _VIDEO_ID.match(vid):  # bỏ kênh / danh sách phát lẫn trong kết quả
+        if not _VIDEO_ID.fullmatch(vid):  # bỏ kênh / danh sách phát lẫn trong kết quả
             continue
-        thumbs = [t.get("url") for t in entry.get("thumbnails") or [] if t.get("url")]
-        items.append(
-            {
-                "video_id": vid,
-                "title": entry.get("title") or "Không có tiêu đề",
-                "channel": entry.get("channel") or entry.get("uploader"),
-                "thumbnail": entry.get("thumbnail")
-                or (thumbs[-1] if thumbs else f"https://i.ytimg.com/vi/{vid}/mqdefault.jpg"),
-                "duration": float(entry["duration"]) if entry.get("duration") else None,
-            }
-        )
+        items.append(_flat_item(entry, vid))
     emit({"type": "results", "items": items})
 
 
@@ -197,6 +240,8 @@ def main(argv: list[str]) -> int:
             run_info(req, emit)
         elif cmd == "download":
             run_download(req, emit)
+        elif cmd == "resolve":
+            run_resolve(req, emit)
         elif cmd == "search":
             run_search(req, emit)
         elif cmd == "stream":

@@ -38,6 +38,15 @@ class SearchItem:
 
 
 @dataclass
+class ResolvedLink:
+    """Nội dung của một link YouTube dán vào: một video hoặc cả danh sách phát."""
+
+    kind: str  # "video" | "playlist"
+    title: str | None
+    items: list[SearchItem]
+
+
+@dataclass
 class StreamSource:
     """Nguồn audio phát trực tiếp: địa chỉ từ xa kèm header, hoặc file cục bộ (chỉ khi giả lập)."""
 
@@ -105,6 +114,16 @@ def to_download_error(exc: BaseException) -> DownloadError:
     return DownloadError(code, message)
 
 
+def _search_item(i: dict[str, Any]) -> SearchItem:
+    return SearchItem(
+        video_id=i["video_id"],
+        title=i.get("title") or "Không có tiêu đề",
+        channel=i.get("channel"),
+        thumbnail=i.get("thumbnail"),
+        duration=i.get("duration"),
+    )
+
+
 class Downloader(Protocol):
     def version(self) -> str: ...
 
@@ -113,6 +132,8 @@ class Downloader(Protocol):
     def search(self, query: str, limit: int) -> list[SearchItem]: ...
 
     def stream_source(self, video_id: str) -> StreamSource: ...
+
+    def resolve(self, kind: str, ident: str, limit: int) -> ResolvedLink: ...
 
     def download(
         self,
@@ -252,6 +273,22 @@ class SubprocessDownloader:
             duration=info.get("duration"),
         )
 
+    def resolve(self, kind: str, ident: str, limit: int) -> ResolvedLink:
+        found: list[dict[str, Any]] = []
+        title: list[str | None] = [None]
+
+        def on_event(e: dict[str, Any]) -> None:
+            if e.get("type") == "resolved":
+                title[0] = e.get("title")
+                found.extend(e.get("items") or [])
+
+        self._run(
+            {"cmd": "resolve", "kind": kind, "id": ident, "limit": limit},
+            timeout=self.SEARCH_TIMEOUT * 2,
+            on_event=on_event,
+        )
+        return ResolvedLink(kind, title[0], [_search_item(i) for i in found])
+
     def search(self, query: str, limit: int) -> list[SearchItem]:
         found: list[dict[str, Any]] = []
 
@@ -264,16 +301,7 @@ class SubprocessDownloader:
             timeout=self.SEARCH_TIMEOUT,
             on_event=on_event,
         )
-        return [
-            SearchItem(
-                video_id=i["video_id"],
-                title=i.get("title") or "Không có tiêu đề",
-                channel=i.get("channel"),
-                thumbnail=i.get("thumbnail"),
-                duration=i.get("duration"),
-            )
-            for i in found
-        ]
+        return [_search_item(i) for i in found]
 
     def stream_source(self, video_id: str) -> StreamSource:
         info: dict[str, Any] = {}

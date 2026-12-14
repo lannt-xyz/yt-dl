@@ -1,4 +1,5 @@
 import { type Job, type SearchResult, type Track, isActive } from "../api/types";
+import { extractYoutubeUrl } from "./youtube";
 
 /** Một kết quả YouTube thành "bài" để trình phát phát trực tiếp qua `/api/stream/<id>`. */
 export function onlineTrack(r: SearchResult): Track {
@@ -17,6 +18,11 @@ export const MIN_ONLINE_QUERY = 2;
 
 export function normalizeQuery(query: string): string {
   return query.trim().replace(/\s+/g, " ");
+}
+
+/** Link YouTube trong ô tìm kiếm (dán link, hoặc cả câu chia sẻ có link); null nếu là từ khóa thường. */
+export function searchLink(query: string): string | null {
+  return extractYoutubeUrl(normalizeQuery(query));
 }
 
 export type VideoState =

@@ -15,6 +15,7 @@ from starlette.background import BackgroundTask
 
 from ..services.discover import Discover, is_allowed_media_url
 from ..services.downloader import DownloadError, SearchItem, StreamSource
+from ..utils.urls import InvalidUrlError, extract_playlist_id, extract_video_id
 
 router = APIRouter(prefix="/api", tags=["discover"])
 log = logging.getLogger("uvicorn.error")
@@ -67,6 +68,33 @@ async def search_youtube(
     return {"items": [_item_out(i) for i in items]}
 
 
+PLAYLIST_LIMIT = 100
+
+
+@router.get("/resolve")
+async def resolve_link(
+    svc: Svc, url: Annotated[str, Query(min_length=5, max_length=2000)]
+) -> dict[str, Any]:
+    """Link YouTube dán vào ô tìm kiếm: một video hoặc cả danh sách phát, dạng kết quả tìm kiếm."""
+    playlist_id = extract_playlist_id(url)
+    try:
+        kind, ident = ("playlist", playlist_id) if playlist_id else ("video", extract_video_id(url))
+    except InvalidUrlError as exc:
+        raise _error(422, "invalid_url", str(exc)) from exc
+    try:
+        link = await asyncio.to_thread(svc.resolve, kind, ident, PLAYLIST_LIMIT)
+    except DownloadError as exc:
+        raise _error(502, exc.code, exc.message) from exc
+    except ValueError as exc:
+        raise _error(502, "bad_link", "Không đọc được link YouTube này") from exc
+    return {
+        "kind": link.kind,
+        "title": link.title,
+        "limit": PLAYLIST_LIMIT if link.kind == "playlist" else None,
+        "items": [_item_out(i) for i in link.items],
+    }
+
+
 def _parse_range(header: str | None) -> str | None:
     """Chỉ nhận một khoảng ``bytes=a-b`` hợp lệ; thứ khác bị bỏ qua (trả toàn bộ)."""
     if not header:
@@ -109,7 +137,7 @@ def _body(resp: requests.Response) -> Iterator[bytes]:
 
 @router.get("/stream/{video_id}")
 async def stream_audio(video_id: str, request: Request, svc: Svc) -> Any:
-    if not VIDEO_ID.match(video_id):
+    if not VIDEO_ID.fullmatch(video_id):
         raise _error(422, "invalid_id", "ID video không hợp lệ")
     range_header = _parse_range(request.headers.get("range"))
 

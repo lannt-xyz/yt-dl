@@ -20,6 +20,7 @@ from .services.downloader import (
     DownloadError,
     JobCancelledError,
     ProgressCb,
+    ResolvedLink,
     SearchItem,
     StreamSource,
     VideoInfo,
@@ -54,6 +55,23 @@ class FakeE2EDownloader:
             vid, f"Video thử {vid}", "Kênh thử nghiệm", f"https://i.ytimg.com/vi/{vid}/mqdefault.jpg",
             float(self._seconds),
         )  # fmt: skip
+
+    def resolve(self, kind: str, ident: str, limit: int) -> ResolvedLink:
+        """Link giả: id chứa "loi" → lỗi mạng; playlist có 3 video, video đơn có 1."""
+        if "loi" in ident.lower():
+            raise DownloadError("network", "Lỗi mạng khi kết nối YouTube.")
+
+        def item(vid: str, n: int) -> SearchItem:
+            return SearchItem(
+                vid, f"Video {n} từ link", "Kênh YouTube thử",
+                f"https://i.ytimg.com/vi/{vid}/mqdefault.jpg", float(self._seconds),
+            )  # fmt: skip
+
+        if kind == "playlist":
+            return ResolvedLink(
+                "playlist", "Danh sách thử", [item(f"fakePlst{i:03d}", i) for i in (1, 2, 3)]
+            )
+        return ResolvedLink("video", None, [item(ident, 1)])
 
     def search(self, query: str, limit: int) -> list[SearchItem]:
         """Kết quả giả: ID ``fakeSrch00N`` (11 ký tự). Truy vấn chứa "loi" thì báo lỗi mạng."""

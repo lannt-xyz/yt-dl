@@ -2,7 +2,12 @@ import pytest
 
 from app.utils.filenames import safe_filename
 from app.utils.timeparse import format_time, parse_time
-from app.utils.urls import InvalidUrlError, extract_video_id, normalize_youtube_url
+from app.utils.urls import (
+    InvalidUrlError,
+    extract_playlist_id,
+    extract_video_id,
+    normalize_youtube_url,
+)
 
 VID = "dQw4w9WgXcQ"
 
@@ -97,3 +102,25 @@ def test_extract_video_id_invalid(url):
 )
 def test_safe_filename(name, expected):
     assert safe_filename(name) == expected
+
+
+@pytest.mark.parametrize(
+    "url,expected",
+    [
+        ("https://www.youtube.com/playlist?list=PLabcdefghijk", "PLabcdefghijk"),
+        ("youtube.com/playlist?list=PLabcdefghijk&si=x", "PLabcdefghijk"),
+        ("https://music.youtube.com/playlist?list=OLAK5uy_abc123", "OLAK5uy_abc123"),
+        ("https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=PLabcdefghijk", None),  # link video
+        ("https://youtu.be/dQw4w9WgXcQ?list=PLabcdefghijk", None),
+        ("https://www.youtube.com/playlist?list=short", None),
+        ("https://www.youtube.com/playlist?list=PL../../x", None),
+        ("https://www.youtube.com/playlist", None),
+        ("https://www.youtube.com/playlist/x?list=PLabcdefghijk", None),
+        ("https://evil.example/playlist?list=PLabcdefghijk", None),
+        ("ftp://www.youtube.com/playlist?list=PLabcdefghijk", None),
+        ("https://www.youtube.com/playlist?list=PLabcdefghij%0A", None),  # ký tự xuống dòng
+        ("", None),
+    ],
+)
+def test_extract_playlist_id(url, expected):
+    assert extract_playlist_id(url) == expected

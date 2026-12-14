@@ -45,3 +45,35 @@ test("lỗi tìm trên YouTube hiện thông báo và nút Thử lại, thư vi�
   await expect(online.getByRole("button", { name: "Thử lại" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Trong thư viện" })).toBeVisible();
 });
+
+test("dán link playlist: hiện các video của danh sách, Tải tất cả thêm vào hàng đợi", async ({ page }) => {
+  await openHistory(page);
+  await page.getByLabel("Tìm kiếm").fill("https://www.youtube.com/playlist?list=PLfakeList01");
+  const online = page.getByRole("region", { name: "Trên YouTube" });
+  await expect(online.getByText("Danh sách thử")).toBeVisible();
+  await expect(online.getByRole("article")).toHaveCount(3);
+  await online.getByRole("button", { name: "Tải tất cả (3)" }).click();
+  await expect(toast(page, "Đã thêm 3 bài vào hàng đợi")).toBeVisible();
+  // tải xong cả 3: chuyển sang nhóm thư viện
+  await expect(page.getByRole("region", { name: "Trong thư viện" }).getByRole("article")).toHaveCount(3, {
+    timeout: 30_000,
+  });
+});
+
+test("dán link một video: chỉ một thẻ, nghe online được", async ({ page }) => {
+  await openHistory(page);
+  await page.getByLabel("Tìm kiếm").fill("https://youtu.be/fakeVid0001");
+  const online = page.getByRole("region", { name: "Trên YouTube" });
+  await expect(online.getByRole("article")).toHaveCount(1);
+  await expect(online.getByRole("button", { name: /Tải tất cả/ })).toHaveCount(0);
+  await online.getByRole("button", { name: "Nghe online" }).click();
+  await expect(page.getByRole("slider", { name: "Tua" })).toBeVisible();
+});
+
+test("dán link lỗi mạng hiện thông báo và nút Thử lại", async ({ page }) => {
+  await openHistory(page);
+  await page.getByLabel("Tìm kiếm").fill("https://youtu.be/fakeloi0001");
+  const online = page.getByRole("region", { name: "Trên YouTube" });
+  await expect(online.getByRole("alert")).toContainText("Lỗi mạng");
+  await expect(online.getByRole("button", { name: "Thử lại" })).toBeVisible();
+});

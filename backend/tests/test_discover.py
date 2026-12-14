@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from app.api import discover as discover_api
 from app.services.discover import Discover, _TtlCache, is_allowed_media_url
 from app.services.downloader import DownloadError, StreamSource
-from tests.conftest import VIDEO_A, FakeDownloader, make_sine_mp3
+from tests.conftest import VIDEO_A, VIDEO_B, FakeDownloader, make_sine_mp3
 
 GOOD = "https://rr1---sn-abc.googlevideo.com/videoplayback?id=1"
 
@@ -368,3 +368,61 @@ def test_error_log_masks_urls_and_skips_client_errors(client, fake, caplog):
     with caplog.at_level("WARNING", logger="uvicorn.error"):
         assert client.get("/api/stream/short").status_code == 422
     assert caplog.text == ""
+
+
+# ---------- link dán vào ô tìm kiếm ----------
+PLAYLIST_URL = "https://www.youtube.com/playlist?list=PLabcdefghijk"
+
+
+def test_resolve_video_link(client: TestClient, fake: FakeDownloader):
+    r = client.get("/api/resolve", params={"url": f"https://youtu.be/{VIDEO_A}?t=5"})
+    body = r.json()
+    assert r.status_code == 200 and body["kind"] == "video" and body["limit"] is None
+    assert body["items"][0]["video_id"] == VIDEO_A
+    assert body["items"][0]["url"] == f"https://www.youtube.com/watch?v={VIDEO_A}"
+    assert fake.resolve_calls == [("video", VIDEO_A, discover_api.PLAYLIST_LIMIT)]
+
+
+def test_resolve_watch_link_with_list_is_a_single_video(client: TestClient, fake: FakeDownloader):
+    url = f"https://www.youtube.com/watch?v={VIDEO_A}&list=PLabcdefghijk"
+    assert client.get("/api/resolve", params={"url": url}).json()["kind"] == "video"
+    assert fake.resolve_calls[0][:2] == ("video", VIDEO_A)
+
+
+def test_resolve_playlist_link_and_cache(client: TestClient, fake: FakeDownloader):
+    r = client.get("/api/resolve", params={"url": PLAYLIST_URL})
+    body = r.json()
+    assert r.status_code == 200 and body["kind"] == "playlist" and body["title"] == "Danh sách A"
+    assert body["limit"] == discover_api.PLAYLIST_LIMIT
+    assert [i["video_id"] for i in body["items"]] == [VIDEO_A, VIDEO_B]
+    assert body["items"][1]["channel"] is None
+    client.get("/api/resolve", params={"url": PLAYLIST_URL})
+    assert len(fake.resolve_calls) == 1  # lần hai lấy từ cache
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://evil.example/watch?v=dQw4w9WgXcQ",
+        "https://www.youtube.com/@kenh",
+        "https://www.youtube.com/playlist?list=short",
+        "không phải link",
+        "http://169.254.169.254/latest",
+    ],
+)
+def test_resolve_rejects_non_video_non_playlist(client: TestClient, fake: FakeDownloader, url):
+    r = client.get("/api/resolve", params={"url": url})
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "invalid_url"
+    assert fake.resolve_calls == []
+
+
+def test_resolve_validation_and_errors(client: TestClient, fake: FakeDownloader):
+    assert client.get("/api/resolve").status_code == 422
+    assert client.get("/api/resolve", params={"url": "x" * 3000}).status_code == 422
+    fake.fail_with = DownloadError("private", "Video riêng tư")
+    r = client.get("/api/resolve", params={"url": PLAYLIST_URL})
+    assert r.status_code == 502 and r.json()["detail"]["code"] == "private"
+    fake.fail_with = None
+    assert (
+        client.get("/api/resolve", params={"url": PLAYLIST_URL}).status_code == 200
+    )  # không cache lỗi

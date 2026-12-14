@@ -45,6 +45,15 @@ export interface SearchResult {
   url: string;
 }
 
+/** Nội dung của link YouTube dán vào ô tìm kiếm: một video hoặc cả danh sách phát. */
+export interface LinkResult {
+  kind: "video" | "playlist";
+  title: string | null;
+  /** Số video tối đa server đọc từ danh sách phát (null với video đơn). */
+  limit: number | null;
+  items: SearchResult[];
+}
+
 /** Thứ trình phát cần để phát: bài đã tải (Job) hoặc luồng online (xem `onlineTrack`). */
 export type Track = Pick<Job, "id" | "title" | "channel" | "thumbnail" | "duration" | "audio_url">;
 

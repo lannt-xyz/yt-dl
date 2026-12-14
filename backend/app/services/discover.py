@@ -16,7 +16,7 @@ from urllib.parse import urlsplit
 
 from urllib3.util import parse_url
 
-from .downloader import Downloader, SearchItem, StreamSource
+from .downloader import Downloader, ResolvedLink, SearchItem, StreamSource
 
 T = TypeVar("T")
 
@@ -114,6 +114,14 @@ class Discover:
         self._slots = threading.BoundedSemaphore(MAX_CONCURRENT_YTDLP)
         self._searches: _TtlCache[list[SearchItem]] = _TtlCache(SEARCH_TTL, clock=clock)
         self._sources: _TtlCache[StreamSource] = _TtlCache(SOURCE_TTL, clock=clock)
+        self._links: _TtlCache[ResolvedLink] = _TtlCache(SEARCH_TTL, clock=clock)
+
+    def resolve(self, kind: str, ident: str, limit: int) -> ResolvedLink:
+        def run() -> ResolvedLink:
+            with self._slots:
+                return self._dl.resolve(kind, ident, limit)
+
+        return self._links.get_or_create((kind, ident, limit), run)
 
     def search(self, query: str, limit: int) -> list[SearchItem]:
         key = (" ".join(query.split()).casefold(), limit)

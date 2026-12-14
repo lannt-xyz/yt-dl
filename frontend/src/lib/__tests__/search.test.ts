@@ -1,5 +1,5 @@
 import { makeJob } from "../../test/factories";
-import { MIN_ONLINE_QUERY, normalizeQuery, onlineTrack, videoStates } from "../search";
+import { MIN_ONLINE_QUERY, normalizeQuery, onlineTrack, searchLink, videoStates } from "../search";
 
 describe("search helpers", () => {
   it("onlineTrack trỏ tới luồng /api/stream và có id riêng, không trùng id job", () => {
@@ -41,5 +41,18 @@ describe("search helpers", () => {
     expect(map.has("DDDDDDDDDDD")).toBe(false);
     expect(map.has("EEEEEEEEEEE")).toBe(false);
     expect(map.size).toBe(2);
+  });
+
+  it("searchLink nhận link video/playlist (kể cả cả câu chia sẻ), từ khóa thường thì null", () => {
+    expect(searchLink("https://youtu.be/dQw4w9WgXcQ")).toBe("https://youtu.be/dQw4w9WgXcQ");
+    expect(searchLink("  https://www.youtube.com/playlist?list=PLabcdefghijk  ")).toBe(
+      "https://www.youtube.com/playlist?list=PLabcdefghijk",
+    );
+    expect(searchLink("Xem bài này nhé https://youtu.be/dQw4w9WgXcQ?si=x")).toBe(
+      "https://youtu.be/dQw4w9WgXcQ?si=x",
+    );
+    expect(searchLink("sơn tùng")).toBeNull();
+    expect(searchLink("https://example.com/watch?v=dQw4w9WgXcQ")).toBeNull();
+    expect(searchLink("")).toBeNull();
   });
 });

@@ -12,7 +12,7 @@ async function login(page: import("@playwright/test").Page, password = PASSWORD)
 test("chưa đăng nhập: chỉ thấy form, API bị chặn", async ({ page, request }) => {
   await page.goto("/?tab=download");
   await expect(page.getByLabel("Mật khẩu")).toBeVisible();
-  await expect(page.getByLabel("Link YouTube")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Cài đặt" })).toHaveCount(0);
   expect((await request.get("/api/jobs")).status()).toBe(401);
   expect((await request.get("/api/health")).status()).toBe(200);
 });
@@ -22,10 +22,10 @@ test("sai mật khẩu báo lỗi; đúng thì vào app và giữ phiên sau khi
   await login(page, "sai-mat-khau");
   await expect(page.getByRole("alert")).toContainText("Sai mật khẩu");
   await login(page);
-  await expect(page.getByLabel("Link YouTube")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Cài đặt" })).toBeVisible();
 
   await page.reload();
-  await expect(page.getByLabel("Link YouTube")).toBeVisible(); // cookie phiên còn hiệu lực
+  await expect(page.getByRole("button", { name: "Cài đặt" })).toBeVisible(); // cookie phiên còn hiệu lực
 
   await page.getByRole("button", { name: "Cài đặt" }).click();
   await page.getByRole("button", { name: /đăng xuất/i }).click();
@@ -37,7 +37,7 @@ test("sai mật khẩu báo lỗi; đúng thì vào app và giữ phiên sau khi
 test("cookie phiên: HttpOnly + SameSite=Lax", async ({ page, context }) => {
   await page.goto("/?tab=download");
   await login(page);
-  await expect(page.getByLabel("Link YouTube")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Cài đặt" })).toBeVisible();
   const cookie = (await context.cookies()).find((c) => c.name === "ytmp3_session");
   expect(cookie).toBeTruthy();
   expect(cookie!.httpOnly).toBe(true);

@@ -65,7 +65,19 @@ def test_status_before_login(locked):
 
 def test_health_is_public_everything_else_is_not(locked):
     assert locked.get("/api/health").status_code == 200
-    for path in ("/api/jobs", "/api/system", "/api/ytdlp", "/api/push/key", "/api/events"):
+    discover = (
+        "/api/search?q=ab",
+        "/api/stream/dQw4w9WgXcQ",
+        "/api/resolve?url=https://youtu.be/dQw4w9WgXcQ",
+    )
+    for path in (
+        "/api/jobs",
+        "/api/system",
+        "/api/ytdlp",
+        "/api/push/key",
+        "/api/events",
+        *discover,
+    ):
         r = locked.get(path)
         assert r.status_code == 401, path
         assert r.json()["detail"]["code"] == "unauthorized"

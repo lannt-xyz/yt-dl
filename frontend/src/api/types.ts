@@ -35,6 +35,28 @@ export interface Job {
   download_url: string | null;
 }
 
+/** Một kết quả tìm kiếm trên YouTube (chưa tải về). */
+export interface SearchResult {
+  video_id: string;
+  title: string;
+  channel: string | null;
+  thumbnail: string | null;
+  duration: number | null;
+  url: string;
+}
+
+/** Nội dung của link YouTube dán vào ô tìm kiếm: một video hoặc cả danh sách phát. */
+export interface LinkResult {
+  kind: "video" | "playlist";
+  title: string | null;
+  /** Số video tối đa server đọc từ danh sách phát (null với video đơn). */
+  limit: number | null;
+  items: SearchResult[];
+}
+
+/** Thứ trình phát cần để phát: bài đã tải (Job) hoặc luồng online (xem `onlineTrack`). */
+export type Track = Pick<Job, "id" | "title" | "channel" | "thumbnail" | "duration" | "audio_url">;
+
 export interface JobList {
   items: Job[];
   total: number;

@@ -27,18 +27,13 @@ test("bố cục đúng theo kích thước màn hình", async ({ page }) => {
   if (width >= 1024) {
     // iPad ngang / PC: 2 cột, không có thanh điều hướng dưới, lịch sử luôn hiển thị
     expect(await bottomNavVisible(page)).toBe(false);
-    await expect(page.getByLabel("Link YouTube")).toBeVisible();
     await expect(page.getByRole("region", { name: "Thư viện" })).toBeVisible();
-    const form = await page.getByLabel("Link YouTube").boundingBox();
-    const history = await page.getByRole("region", { name: "Thư viện" }).boundingBox();
-    expect(history!.x).toBeGreaterThan(form!.x + form!.width - 1); // lịch sử nằm bên phải form
   } else {
     // iPhone / iPad dọc: 1 cột + thanh điều hướng dưới, mỗi lần một tab
     expect(await bottomNavVisible(page)).toBe(true);
     await expect(page.getByRole("region", { name: "Thư viện" })).toBeHidden();
     await page.getByRole("button", { name: /Thư viện/ }).click();
     await expect(page.getByRole("region", { name: "Thư viện" })).toBeVisible();
-    await expect(page.getByLabel("Link YouTube")).toBeHidden();
   }
 });
 

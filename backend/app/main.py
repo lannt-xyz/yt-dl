@@ -11,6 +11,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 
 from .api import auth as auth_api
+from .api import discover as discover_api
 from .api import jobs, push, system, ytdlp
 from .api.auth import require_auth
 from .auth import AuthManager
@@ -18,6 +19,7 @@ from .config import Settings
 from .db import Database
 from .events import EventBroker
 from .repository import JobRepo
+from .services.discover import Discover
 from .services.downloader import Downloader, SubprocessDownloader
 from .services.push import PushNotifier, job_payload
 from .services.worker import JobWorker
@@ -73,6 +75,7 @@ def create_app(
         app.state.repo = repo
         app.state.broker = broker
         app.state.downloader = dl
+        app.state.discover = Discover(dl)
         app.state.worker = worker
         app.state.ytdlp = manager
         app.state.push = notifier
@@ -117,6 +120,7 @@ def create_app(
     app.include_router(system.router, dependencies=protected)
     app.include_router(jobs.router, dependencies=protected)
     app.include_router(ytdlp.router, dependencies=protected)
+    app.include_router(discover_api.router, dependencies=protected)
     app.include_router(push.router, dependencies=protected)
     if settings.fake_downloader:  # endpoint dọn trạng thái, chỉ tồn tại trong chế độ E2E
 

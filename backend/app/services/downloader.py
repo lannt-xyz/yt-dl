@@ -28,6 +28,35 @@ class VideoInfo:
     duration: float | None
 
 
+@dataclass
+class SearchItem:
+    video_id: str
+    title: str
+    channel: str | None
+    thumbnail: str | None
+    duration: float | None
+
+
+@dataclass
+class ResolvedLink:
+    """Nội dung của một link YouTube dán vào: một video hoặc cả danh sách phát."""
+
+    kind: str  # "video" | "playlist"
+    title: str | None
+    items: list[SearchItem]
+
+
+@dataclass
+class StreamSource:
+    """Nguồn audio phát trực tiếp: địa chỉ từ xa kèm header, hoặc file cục bộ (chỉ khi giả lập)."""
+
+    url: str | None
+    headers: dict[str, str]
+    ext: str
+    filesize: int | None = None
+    local_path: Path | None = None
+
+
 class JobCancelledError(Exception):
     """Job bị người dùng hủy giữa chừng."""
 
@@ -85,10 +114,26 @@ def to_download_error(exc: BaseException) -> DownloadError:
     return DownloadError(code, message)
 
 
+def _search_item(i: dict[str, Any]) -> SearchItem:
+    return SearchItem(
+        video_id=i["video_id"],
+        title=i.get("title") or "Không có tiêu đề",
+        channel=i.get("channel"),
+        thumbnail=i.get("thumbnail"),
+        duration=i.get("duration"),
+    )
+
+
 class Downloader(Protocol):
     def version(self) -> str: ...
 
     def fetch_info(self, url: str) -> VideoInfo: ...
+
+    def search(self, query: str, limit: int) -> list[SearchItem]: ...
+
+    def stream_source(self, video_id: str) -> StreamSource: ...
+
+    def resolve(self, kind: str, ident: str, limit: int) -> ResolvedLink: ...
 
     def download(
         self,
@@ -109,6 +154,7 @@ class SubprocessDownloader:
     """
 
     INFO_TIMEOUT = 120
+    SEARCH_TIMEOUT = 60
     DOWNLOAD_TIMEOUT = 2 * 3600
 
     def __init__(
@@ -225,6 +271,57 @@ class SubprocessDownloader:
             channel=info.get("channel"),
             thumbnail=info.get("thumbnail"),
             duration=info.get("duration"),
+        )
+
+    def resolve(self, kind: str, ident: str, limit: int) -> ResolvedLink:
+        found: list[dict[str, Any]] = []
+        title: list[str | None] = [None]
+
+        def on_event(e: dict[str, Any]) -> None:
+            if e.get("type") == "resolved":
+                title[0] = e.get("title")
+                found.extend(e.get("items") or [])
+
+        self._run(
+            {"cmd": "resolve", "kind": kind, "id": ident, "limit": limit},
+            timeout=self.SEARCH_TIMEOUT * 2,
+            on_event=on_event,
+        )
+        return ResolvedLink(kind, title[0], [_search_item(i) for i in found])
+
+    def search(self, query: str, limit: int) -> list[SearchItem]:
+        found: list[dict[str, Any]] = []
+
+        def on_event(e: dict[str, Any]) -> None:
+            if e.get("type") == "results":
+                found.extend(e.get("items") or [])
+
+        self._run(
+            {"cmd": "search", "query": query, "limit": limit},
+            timeout=self.SEARCH_TIMEOUT,
+            on_event=on_event,
+        )
+        return [_search_item(i) for i in found]
+
+    def stream_source(self, video_id: str) -> StreamSource:
+        info: dict[str, Any] = {}
+
+        def on_event(e: dict[str, Any]) -> None:
+            if e.get("type") == "stream":
+                info.update(e)
+
+        self._run(
+            {"cmd": "stream", "url": f"https://www.youtube.com/watch?v={video_id}"},
+            timeout=self.INFO_TIMEOUT,
+            on_event=on_event,
+        )
+        if not info.get("url"):
+            raise DownloadError("unavailable", "Không lấy được luồng audio của video")
+        return StreamSource(
+            url=info["url"],
+            headers={str(k): str(v) for k, v in (info.get("headers") or {}).items()},
+            ext=info.get("ext") or "m4a",
+            filesize=info.get("filesize"),
         )
 
     def download(

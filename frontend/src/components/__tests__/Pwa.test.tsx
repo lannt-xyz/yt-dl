@@ -3,7 +3,6 @@ import userEvent from "@testing-library/user-event";
 import { makeJob } from "../../test/factories";
 import { mockApi, renderApp } from "../../test/utils";
 import App from "../../App";
-import { UrlForm } from "../UrlForm";
 
 const sw = vi.hoisted(() => ({ needRefresh: false, setNeedRefresh: vi.fn(), update: vi.fn() }));
 vi.mock("virtual:pwa-register/react", () => ({
@@ -87,29 +86,5 @@ describe("điều hướng PWA", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: /Thư viện/, current: "page" })).toBeInTheDocument());
     act(() => listener?.({ data: { type: "khác" } } as MessageEvent));
     expect(screen.getByRole("button", { name: /Thư viện/, current: "page" })).toBeInTheDocument();
-  });
-});
-
-describe("offline", () => {
-  it("mất mạng: báo rõ và khóa nút thêm link; có mạng lại thì mở khóa", async () => {
-    mockApi([]);
-    renderApp(<UrlForm />);
-    await userEvent.type(screen.getByLabelText("Link YouTube"), "https://youtu.be/dQw4w9WgXcQ");
-    const button = screen.getByRole("button", { name: /thêm vào hàng đợi/i });
-    expect(button).toBeEnabled();
-
-    act(() => {
-      Object.defineProperty(navigator, "onLine", { value: false, configurable: true });
-      window.dispatchEvent(new Event("offline"));
-    });
-    expect(await screen.findByText(/Không có kết nối mạng/)).toBeInTheDocument();
-    expect(button).toBeDisabled();
-
-    act(() => {
-      Object.defineProperty(navigator, "onLine", { value: true, configurable: true });
-      window.dispatchEvent(new Event("online"));
-    });
-    await waitFor(() => expect(button).toBeEnabled());
-    expect(screen.queryByText(/Không có kết nối mạng/)).not.toBeInTheDocument();
   });
 });

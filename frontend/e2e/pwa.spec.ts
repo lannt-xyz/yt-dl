@@ -36,18 +36,16 @@ test("service worker kích hoạt và kiểm soát trang", async ({ page }) => {
   expect(await page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
 });
 
-test("mất mạng: mở lại vẫn ra app, báo offline, khóa nút thêm link", async ({ page, context }) => {
+test("mất mạng: mở lại vẫn ra app và báo offline", async ({ page, context }) => {
   await page.goto("/?tab=download");
   await page.evaluate(async () => navigator.serviceWorker.ready);
   await page.reload(); // để SW kiểm soát trang
   await context.setOffline(true);
   await page.reload();
   await expect(page.getByRole("heading", { name: "YT → MP3" })).toBeVisible();
-  await expect(page.getByText(/Không có kết nối mạng/)).toBeVisible();
-  await page.getByLabel("Link YouTube").fill(ytUrl("dQw4w9WgXcQ"));
-  await expect(page.getByRole("button", { name: /thêm vào hàng đợi/i })).toBeDisabled();
+  await expect(page.getByText("Mất kết nối")).toBeVisible();
   await context.setOffline(false);
-  await expect(page.getByRole("button", { name: /thêm vào hàng đợi/i })).toBeEnabled();
+  await expect(page.getByText("Mất kết nối")).toBeHidden();
 });
 
 test("API không bao giờ bị service worker trả từ cache", async ({ page }) => {

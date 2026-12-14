@@ -83,3 +83,34 @@ def test_any_slow_prefixed_id_is_slow(fake_client):
     assert statuses == ["downloading", "queued"]  # chạy tuần tự
     for i in ids:
         fake_client.post(f"/api/jobs/{i}/cancel")
+
+
+def test_fake_search_and_stream(fake_client):
+    r = fake_client.get("/api/search", params={"q": "sơn tùng", "limit": 20})
+    items = r.json()["items"]
+    assert r.status_code == 200 and len(items) == 5  # giả lập trả tối đa 5 kết quả
+    assert items[0]["video_id"] == "fakeSrch001" and items[0]["title"].startswith("sơn tùng")
+
+    s = fake_client.get("/api/stream/fakeSrch001", headers={"Range": "bytes=0-99"})
+    assert s.status_code == 206 and len(s.content) == 100
+    assert s.headers["content-type"] == "audio/mpeg"
+
+
+def test_fake_search_error_and_private_stream(fake_client):
+    r = fake_client.get("/api/search", params={"q": "bài loi"})
+    assert r.status_code == 502 and r.json()["detail"]["code"] == "network"
+    s = fake_client.get(f"/api/stream/{PRIVATE_ID}")
+    assert s.status_code == 502 and s.json()["detail"]["code"] == "private"
+
+
+def test_fake_resolve_video_playlist_and_error(fake_client):
+    p = fake_client.get(
+        "/api/resolve", params={"url": "https://www.youtube.com/playlist?list=PLfakeList01"}
+    ).json()
+    assert p["kind"] == "playlist" and [i["video_id"] for i in p["items"]] == [
+        "fakePlst001", "fakePlst002", "fakePlst003"
+    ]  # fmt: skip
+    v = fake_client.get("/api/resolve", params={"url": "https://youtu.be/fakeVid0001"}).json()
+    assert v["kind"] == "video" and v["items"][0]["video_id"] == "fakeVid0001"
+    bad = fake_client.get("/api/resolve", params={"url": "https://youtu.be/fakeloi0001"})
+    assert bad.status_code == 502 and bad.json()["detail"]["code"] == "network"
